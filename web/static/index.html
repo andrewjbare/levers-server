@@ -383,7 +383,9 @@ function renderBoard() {
 
   svg.innerHTML = `
     <rect x="${BX - 4}" y="${BY - 4}" width="${boardW + 8}" height="${boardH + 8}" rx="6" fill="#8a6a3a"/>
-    ${cells}${tokens}<g pointer-events="none">${marks}</g>
+    ${cells}
+    <!-- Pieces and marks ignore the pointer so a click anywhere on a square reaches it. -->
+    <g pointer-events="none">${tokens}${marks}</g>
     ${coordinateLabels(boardH)}
     ${trayHalf(other(viewer), BY, boardH / 2)}
     ${trayHalf(viewer, BY + boardH / 2, boardH / 2)}`;
