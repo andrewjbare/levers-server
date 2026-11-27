@@ -109,6 +109,8 @@ class Game:
         """How many scoring pegs each player has removed so far."""
         self.history: list[tuple[Player, str]] = []
         """Every half-move so far as ``(player, notation)``; passes are ``"--"``."""
+        self.last_move: LegalMove | None = None
+        """The most recent move and what it captured (None before the first move)."""
         self._legal_cache: list[LegalMove] | None = None
 
     def copy(self) -> Game:
@@ -125,6 +127,7 @@ class Game:
         clone.captured = {player: list(sizes) for player, sizes in self.captured.items()}
         clone.pegs_lost = dict(self.pegs_lost)
         clone.history = list(self.history)
+        clone.last_move = self.last_move
         clone._legal_cache = self._legal_cache
         return clone
 
@@ -206,6 +209,7 @@ class Game:
             sides_down.append(resolution.tipped_out)  # down with no peg left to remove
         notation = move_notation(move, captured_squares, sides_down, self.is_over)
         self.history.append((mover, notation))
+        self.last_move = LegalMove(move, tuple(captured_squares))
         if passed is not None:
             self.history.append((passed, PASS))
         return MoveResult(
@@ -328,6 +332,7 @@ class Game:
             "history": [
                 {"player": player.value, "notation": notation} for player, notation in self.history
             ],
+            "last_move": self.last_move.to_dict() if self.last_move else None,
             "torque": current_torque,
             "tilt": classify_tilt(current_torque, self.config.tolerance).value,
             "current_player": self.current_player.value,

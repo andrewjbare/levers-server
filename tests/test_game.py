@@ -21,6 +21,7 @@ SNAPSHOT_KEYS = {
     "captured",
     "pegs_lost",
     "history",
+    "last_move",
     "torque",
     "tilt",
     "current_player",
@@ -116,6 +117,7 @@ def test_capture_reported_in_result_and_events() -> None:
     assert "Blue captured orange medium at e7" in result.events
     assert game.board.is_empty(Square(4, 7))
     assert game.to_dict()["captured"] == {"blue": [], "orange": ["medium"]}
+    assert game.to_dict()["last_move"] == {"path": [[4, 6], [4, 8]], "captures": [[4, 7]]}
 
 
 def test_move_that_tilts_board_costs_a_peg() -> None:
