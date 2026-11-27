@@ -350,12 +350,13 @@ function renderBoard() {
   if (path.length > 1) {  // show the moving piece where the move has got to so far
     const moving = pieceAt[key(path[0])];
     delete pieceAt[key(path[0])];
+    // Captured pieces leave the board the moment they are jumped.
+    for (const sq of knownCaptures()) delete pieceAt[key(sq)];
     pieceAt[key(path[path.length - 1])] = moving;
   }
   const pegCols = new Set([state.peg_cols.blue, state.peg_cols.orange]);
   const selectable = path.length <= 1 && !state.game_over && !isComputerTurn() ? origins() : new Set();
   const next = nextSquares();
-  const captures = new Set(knownCaptures().map(key));
   const pathKeys = new Set(path.map(key));
 
   let cells = "", tokens = "", marks = "";
@@ -376,7 +377,6 @@ function renderBoard() {
       if (selectable.has(k) && path.length === 0) marks += ring(r, c, "#2a9d3a", 2);
       if (pathKeys.has(k)) marks += ring(r, c, "#111", 3);
       if (next.has(k)) marks += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="7" fill="#2a9d3a" opacity="0.85"/>`;
-      if (captures.has(k)) marks += cross(r, c);
     }
   }
   // Remaining scoring pegs sit in each player's end row.
@@ -412,9 +412,21 @@ function coordinateLabels(boardH) {
 }
 
 /** The strip beside the board listing what `player` has lost: captured pieces, then scoring pegs. */
+/** Sizes of `player`'s pieces captured by the move currently being built. */
+function capturedSoFar(player) {
+  const captured = new Set(knownCaptures().map(key));
+  return state.pieces
+    .filter((pc) => pc.player === player && captured.has(key([pc.row, pc.col])))
+    .map((pc) => pc.size);
+}
+
 function trayHalf(player, top, height) {
   const x0 = BX + displayCols() * CELL + 10, unit = CELL * 0.65, cols = 3;
-  const lost = [...state.captured[player], ...Array(state.pegs_lost[player]).fill("peg")];
+  const lost = [
+    ...state.captured[player],
+    ...capturedSoFar(player),  // taken during the move being built
+    ...Array(state.pegs_lost[player]).fill("peg"),
+  ];
   let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}" rx="6"
     fill="#fff" stroke="${COLORS[player]}" stroke-width="1.5" opacity="0.9"/>`;
   lost.forEach((kind, i) => {
@@ -428,10 +440,6 @@ function trayHalf(player, top, height) {
 const ring = (r, c, color, w) =>
   `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="${CELL * 0.46}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
 
-function cross(r, c) {
-  const d = CELL * 0.3, x = px(r, c), y = py(r, c);
-  return `<path d="M${x - d},${y - d}L${x + d},${y + d}M${x + d},${y - d}L${x - d},${y + d}" stroke="#d00" stroke-width="4"/>`;
-}
 
 /**
  * Side-on view of the seesaw: the viewer's end on the left, the opponent's on
@@ -519,7 +527,7 @@ function renderMoveInfo() {
   else if (path.length === 1) text = `${squareName(path[0])} selected. Click a green dot to move there.`;
   else text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping, or click the piece again to stop here.`;
   const caps = knownCaptures().length;
-  if (caps) text += ` Captures ${caps} piece${caps > 1 ? "s" : ""} (red ✕).`;
+  if (caps) text += ` Captured ${caps} piece${caps > 1 ? "s" : ""} so far.`;
   $("move-info").textContent = text;
 }
 
