@@ -133,7 +133,7 @@ const THEME = {
   label: "#a3967f",       // file letters and rank numbers
   outline: "#0c0d0f",     // edge of every piece
   pegOutline: "#3c3c3c",
-  selectable: "#4cc46e",  // ring on pieces you can move, and next-hop dots
+  selectable: "#4cc46e",  // ring on pieces you can move
   path: "#f1ebdc",        // the move being built
   tray: "#1d2024",
   ground: "#4a4f57", fulcrum: "#8a8f98", beam: "#8a6a3a",
@@ -399,7 +399,6 @@ function renderBoard() {
       if (pc) tokens += tokenSvg(px(r, c), py(r, c), pc.size, pc.player);
       if (selectable.has(k) && path.length === 0) marks += ring(r, c, THEME.selectable, 2);
       if (pathKeys.has(k)) marks += ring(r, c, THEME.path, 3);
-      if (next.has(k)) marks += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="7" fill="${THEME.selectable}" opacity="0.9"/>`;
     }
   }
   // Remaining scoring pegs sit in each player's end row.
@@ -547,8 +546,8 @@ function renderMoveInfo() {
       ? "Computer players are paused."
       : `${opponentName(controllerOf(state.current_player))} is thinking…`;
   else if (path.length === 0) text = "Click one of your highlighted pieces.";
-  else if (path.length === 1) text = `${squareName(path[0])} selected. Click a green dot to move there.`;
-  else text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping, or click the piece again to stop here.`;
+  else if (path.length === 1) text = `${squareName(path[0])} selected. Click where you want it to go.`;
+  else text = `${path.map(squareName).join(" ")}. Click another square to keep jumping, or click the piece again to stop here.`;
   const caps = knownCaptures().length;
   if (caps) text += ` Captured ${caps} piece${caps > 1 ? "s" : ""} so far.`;
   $("move-info").textContent = text;
