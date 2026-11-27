@@ -140,6 +140,11 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
 - `legal_moves()` returns one representative path per distinct outcome
   (origin, destination, set of captured squares). `apply_move` validates the
   submitted path hop by hop and does not require it to be in that list.
+- `continuations(path)` says where a move begun along `path` can go next:
+  `PartialMove(next_squares, complete, captures)`. It follows the rules hop by
+  hop, so it reaches every legal chain (including ones that pass back over
+  the starting square). The UI builds moves with it; `legal_moves()` keeps one
+  path per outcome and is meant for computer opponents.
 - `apply_move` returns a `MoveResult` and raises `IllegalMoveError` for any
   illegal move, including moves made after the game is over.
 
@@ -201,6 +206,7 @@ Standard library only (`http.server`), one game in memory.
 | GET  | `/` | — | `web/static/index.html` |
 | GET  | `/api/state` | — | snapshot |
 | POST | `/api/move` | `{"path": [[r, c], ...]}` | snapshot, or 400 `{"error": "..."}` |
+| POST | `/api/continuations` | `{"path": [[r, c], ...]}` | `{"next": [[r, c], ...], "complete": bool, "captures": [[r, c], ...]}`, or 400 if the path is illegal |
 | POST | `/api/computer-move` | — | snapshot after the computer controlling the current colour moves; 400 if a human is to move or the game is over |
 | POST | `/api/new` | optional `{"tolerance": float, "blue": ctrl, "orange": ctrl}` | snapshot of a fresh game (400 if tolerance < 3.25 or not a number); omitted → default |
 

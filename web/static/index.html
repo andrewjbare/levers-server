@@ -128,7 +128,6 @@ let computerBusy = false;  // a computer move request is in flight
 
 const $ = (id) => document.getElementById(id);
 const key = (sq) => sq[0] + "," + sq[1];
-const samePrefix = (full, prefix) => prefix.every((sq, i) => full[i] && key(full[i]) === key(sq));
 const other = (player) => (player === "blue" ? "orange" : "blue");
 const titleCase = (p) => p[0].toUpperCase() + p.slice(1);
 const playerSpan = (p) => `<span class="${p}">${titleCase(p)}</span>`;
@@ -183,6 +182,7 @@ async function load(method, url, body) {
   try {
     state = await api(method, url, body);
     path = [];
+    partial = null;
     $("error").textContent = "";
   } catch (err) {
     $("error").textContent = err.message;
@@ -239,34 +239,38 @@ function fillSettings() {
   $("min-tolerance").textContent = state.min_tolerance;
 }
 
-// ---- move building (pure filtering of state.legal_moves) ---------------------
+// ---- move building ---------------------------------------------------------
+// The server answers "where can this move go next?" for the path so far, so
+// every legal jump chain can be built one hop at a time.
 
-const matchingMoves = () => state.legal_moves.filter((m) => samePrefix(m.path, path));
+let partial = null;  // {next, complete, captures} for the current path, from the server
+
 const origins = () => new Set(state.legal_moves.map((m) => key(m.path[0])));
 
 /** Squares that would extend the current partial path. */
 function nextSquares() {
-  const out = new Map();
-  if (path.length === 0) return out;
-  for (const m of matchingMoves()) {
-    if (m.path.length > path.length) out.set(key(m.path[path.length]), m.path[path.length]);
+  return new Map((partial ? partial.next : []).map((sq) => [key(sq), sq]));
+}
+
+/** Whether the current path is already a legal move. */
+const isComplete = () => Boolean(partial && partial.complete);
+const knownCaptures = () => (partial ? partial.captures : []);
+
+/** Set the path, ask the server where it can go next, and submit if it is finished. */
+async function setPath(newPath) {
+  path = newPath;
+  partial = null;
+  if (path.length > 0) {
+    try {
+      partial = await api("POST", "/api/continuations", { path });
+    } catch (err) {
+      $("error").textContent = err.message;
+      path = [];
+    }
   }
-  return out;
-}
-
-/** The legal move exactly equal to the current path, if any. */
-function completeMove() {
-  if (path.length < 2) return null;
-  return matchingMoves().find((m) => m.path.length === path.length) || null;
-}
-
-/** Captures known for the current path: exact match, else common to all continuations. */
-function knownCaptures() {
-  const exact = completeMove();
-  if (exact) return exact.captures;
-  const moves = matchingMoves();
-  if (path.length < 2 || moves.length === 0) return [];
-  return moves[0].captures.filter((sq) => moves.every((m) => m.captures.some((c) => key(c) === key(sq))));
+  // A complete move that cannot go any further is submitted straight away.
+  if (isComplete() && partial.next.length === 0) return submitMove();
+  render();
 }
 
 // ---- input -------------------------------------------------------------------
@@ -275,21 +279,13 @@ function onSquareClick(r, c) {
   if (!state || state.game_over || isComputerTurn()) return;
   const sq = [r, c];
   $("error").textContent = "";
-  if (path.length > 0 && key(sq) === key(path[0])) {         // re-click origin cancels
-    path = [];
-  } else if (path.length <= 1 && origins().has(key(sq))) {   // (re)select a piece
-    path = [sq];
-  } else if (nextSquares().has(key(sq))) {                   // extend the path
-    path = [...path, sq];
-    // Auto-submit when the path is a complete move that cannot go further.
-    if (completeMove() && nextSquares().size === 0) return submitMove();
-  }
-  render();
+  if (nextSquares().has(key(sq))) setPath([...path, sq]);                // extend (even back over the start)
+  else if (path.length > 0 && key(sq) === key(path[0])) setPath([]);    // re-click origin cancels
+  else if (path.length <= 1 && origins().has(key(sq))) setPath([sq]);   // (re)select a piece
 }
 
 function cancelMove() {
-  path = [];
-  render();
+  setPath([]);
 }
 
 // ---- drawing pieces ----------------------------------------------------------
@@ -344,6 +340,11 @@ function renderBoard() {
   for (const p of ["blue", "orange"]) for (const sq of state.safety_zones[p]) zoneOf[key(sq)] = p;
   const pieceAt = {};
   for (const pc of state.pieces) pieceAt[key([pc.row, pc.col])] = pc;
+  if (path.length > 1) {  // show the moving piece where the move has got to so far
+    const moving = pieceAt[key(path[0])];
+    delete pieceAt[key(path[0])];
+    pieceAt[key(path[path.length - 1])] = moving;
+  }
   const pegCols = new Set([state.peg_cols.blue, state.peg_cols.orange]);
   const selectable = path.length <= 1 && !state.game_over && !isComputerTurn() ? origins() : new Set();
   const next = nextSquares();
@@ -497,7 +498,7 @@ function renderMoves() {
 
 function renderMoveInfo() {
   const canExtend = nextSquares().size > 0;
-  $("end-move").classList.toggle("hidden", !(completeMove() && canExtend));
+  $("end-move").classList.toggle("hidden", !(isComplete() && canExtend));
   $("cancel").classList.toggle("hidden", path.length === 0);
   let text;
   if (state.game_over) text = "Start a new game to play again.";

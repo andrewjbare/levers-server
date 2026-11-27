@@ -4,7 +4,8 @@ import pytest
 
 from leverage.board import Board
 from leverage.errors import IllegalMoveError
-from leverage.geometry import Square, is_playable
+from leverage.game import Game
+from leverage.geometry import Square, is_playable, parse_square_name
 from leverage.moves import LegalMove, Move, apply_path, legal_moves, validate_move
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, board_with, path
 
@@ -224,3 +225,41 @@ def test_every_generated_move_validates_in_the_initial_position() -> None:
         for legal in generated:
             assert validate_move(board, player, legal.move) == legal.captures
             assert all(is_playable(sq) for sq in legal.move.path)
+
+
+def test_continuations_reach_chains_the_move_list_drops() -> None:
+    # Regression: in the crowded opening, d2 can jump its own pieces c2 then
+    # c3 (d2 b2 d4). legal_moves() keeps only one path to d4, so a UI that
+    # followed it could not continue from b2. continuations() must.
+    game = Game()
+    d2, b2, d4 = (parse_square_name(name) for name in ("d2", "b2", "d4"))
+    assert b2 in game.continuations((d2,)).next_squares
+    partial = game.continuations((d2, b2))
+    assert d4 in partial.next_squares
+    assert partial.complete
+
+
+def test_continuations_may_pass_back_over_the_start() -> None:
+    # e1 jumps d1 to c1, then back over d1 to e1, then on over f1 to g1.
+    game = Game()
+    e1, c1, g1 = (parse_square_name(name) for name in ("e1", "c1", "g1"))
+    partial = game.continuations((e1, c1))
+    assert e1 in partial.next_squares
+    back_home = game.continuations((e1, c1, e1))
+    assert not back_home.complete  # a move may not end on its origin
+    assert g1 in back_home.next_squares
+    game.apply_move(Move((e1, c1, e1, g1)))
+
+
+def test_continuations_after_a_step_are_finished() -> None:
+    game = Game()
+    e3, e4 = parse_square_name("e3"), parse_square_name("e4")
+    partial = game.continuations((e3, e4))
+    assert partial.complete
+    assert partial.next_squares == ()
+
+
+def test_continuations_reject_an_illegal_path() -> None:
+    game = Game()
+    with pytest.raises(IllegalMoveError):
+        game.continuations((parse_square_name("e3"), parse_square_name("e5")))  # nothing to jump

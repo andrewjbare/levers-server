@@ -34,9 +34,18 @@ from leverage.geometry import (
     PEG_COLUMN,
     ROWS,
     SAFETY_ZONES,
+    Square,
     sorted_squares,
 )
-from leverage.moves import Capture, LegalMove, Move, apply_path, legal_moves
+from leverage.moves import (
+    Capture,
+    LegalMove,
+    Move,
+    PartialMove,
+    apply_path,
+    continuations,
+    legal_moves,
+)
 from leverage.notation import PASS, move_notation
 from leverage.pieces import PieceSize, Player
 
@@ -149,6 +158,17 @@ class Game:
     def legal_moves(self) -> list[Move]:
         """One representative move per distinct outcome for the current player."""
         return [legal.move for legal in self.legal_move_outcomes()]
+
+    def continuations(self, path: tuple[Square, ...]) -> PartialMove:
+        """Where the current player's move begun along ``path`` can go next.
+
+        Use this to build a move one hop at a time: unlike :meth:`legal_moves`
+        it reaches every legal jump chain, not one path per outcome. Raises
+        :class:`IllegalMoveError` if the game is over or ``path`` is illegal.
+        """
+        if self.is_over:
+            raise IllegalMoveError("the game is over")
+        return continuations(self._board, self.current_player, path)
 
     # Playing
 

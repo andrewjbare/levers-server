@@ -10,6 +10,7 @@ Endpoints (see ``docs/DESIGN.md``):
 - ``GET /api/state``   -> current snapshot
 - ``POST /api/move``   -> apply ``{"path": [[r, c], ...]}``; snapshot or 400
 - ``POST /api/computer-move`` -> let the computer play the current turn
+- ``POST /api/continuations`` -> ``{"path": [...]}`` -> next squares for a move in progress
 - ``POST /api/new``    -> fresh game; optional ``{"tolerance", "blue", "orange"}``
 
 Each colour is controlled by a human or a computer opponent (see
@@ -29,7 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from leverage import Game, GameConfig, IllegalMoveError, Move, Player
+from leverage import Game, GameConfig, IllegalMoveError, Move, Player, Square
 from leverage.opponents import OPPONENTS, Opponent, create_opponent, describe_opponents
 
 INDEX_HTML = Path(__file__).parent / "static" / "index.html"
@@ -62,6 +63,26 @@ class GameState:
         snapshot["controllers"] = {player.value: key for player, key in self._controllers.items()}
         snapshot["opponents"] = describe_opponents()
         return snapshot
+
+    def continuations(self, payload: Any) -> dict[str, Any]:
+        """Where a move begun along ``payload["path"]`` can go next.
+
+        Raises:
+            BadRequestError: if the payload is malformed or the path is illegal.
+        """
+        if not isinstance(payload, dict) or not isinstance(payload.get("path"), list):
+            raise BadRequestError('expected a JSON object {"path": [[row, col], ...]}')
+        try:
+            squares = tuple(Square(int(row), int(col)) for row, col in payload["path"])
+        except (TypeError, ValueError) as exc:
+            raise BadRequestError(f"malformed path: {exc}") from exc
+        if not squares:
+            raise BadRequestError("the path needs at least the starting square")
+        with self._lock:
+            try:
+                return self._game.continuations(squares).to_dict()
+            except IllegalMoveError as exc:
+                raise BadRequestError(str(exc)) from exc
 
     def computer_move(self, _payload: Any) -> dict[str, Any]:
         """Let the computer opponent controlling the current colour play one move.
@@ -160,6 +181,7 @@ API_ROUTES: dict[tuple[str, str], JsonHandler] = {
     ("GET", "/api/state"): lambda _body: STATE.snapshot(),
     ("POST", "/api/move"): STATE.move,
     ("POST", "/api/computer-move"): STATE.computer_move,
+    ("POST", "/api/continuations"): STATE.continuations,
     ("POST", "/api/new"): STATE.reset,
 }
 

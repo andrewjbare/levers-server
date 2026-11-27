@@ -34,3 +34,14 @@ def test_human_against_computer() -> None:
 def test_unknown_controller_rejected() -> None:
     with pytest.raises(BadRequestError, match="orange must be one of"):
         GameState().reset({"orange": "nobody"})
+
+
+def test_continuations_endpoint() -> None:
+    state = GameState()
+    partial = state.continuations({"path": [[3, 2], [1, 2]]})  # d2 b2
+    assert [3, 4] in partial["next"]  # on to d4
+    assert partial["complete"] is True
+    with pytest.raises(BadRequestError):
+        state.continuations({"path": [[4, 3], [4, 5]]})  # e3 e5: nothing to jump
+    with pytest.raises(BadRequestError):
+        state.continuations({"path": []})

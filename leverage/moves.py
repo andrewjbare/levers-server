@@ -19,7 +19,7 @@ Rules implemented here:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final
@@ -156,10 +156,21 @@ def apply_path(board: Board, player: Player, move: Move) -> tuple[Capture, ...]:
     Mutates ``board``; pass a copy if the move might be illegal, because the
     board is left half-updated when :class:`IllegalMoveError` is raised.
     """
-    piece = _check_path_shape(board, player, move)
-    path = move.path
+    if len(move.path) >= MIN_PATH_LENGTH and move.destination == move.origin:
+        raise IllegalMoveError("a move may not end where it started")
+    return _play_path(board, player, move.path)
+
+
+def _play_path(board: Board, player: Player, path: tuple[Square, ...]) -> tuple[Capture, ...]:
+    """Play ``path`` hop by hop on ``board`` and return the captures.
+
+    Shared by complete moves and partial ones; unlike :func:`apply_path` it
+    allows the path to end on its origin (a chain may pass back over its
+    starting square, it just may not stop there).
+    """
+    piece = _check_path_shape(board, player, path)
     if len(path) == MIN_PATH_LENGTH and is_step(*path):
-        _require_empty(board, move.destination)
+        _require_empty(board, path[-1])
         board.move_piece(*path)
         return ()
 
@@ -198,9 +209,8 @@ def validate_move(board: Board, player: Player, move: Move) -> tuple[Square, ...
     return tuple(capture.square for capture in apply_path(board.copy(), player, move))
 
 
-def _check_path_shape(board: Board, player: Player, move: Move) -> Piece:
+def _check_path_shape(board: Board, player: Player, path: tuple[Square, ...]) -> Piece:
     """Checks that do not depend on the hop type; returns the moving piece."""
-    path = move.path
     if len(path) < MIN_PATH_LENGTH:
         raise IllegalMoveError("a move needs an origin and at least one destination square")
     for square in path:
@@ -208,19 +218,116 @@ def _check_path_shape(board: Board, player: Player, move: Move) -> Piece:
             raise IllegalMoveError(f"{square} is off the board")
         if not is_playable(square):
             raise IllegalMoveError(f"{square} is in a scoring-peg column; pieces cannot go there")
-    piece = board.piece_at(move.origin)
+    piece = board.piece_at(path[0])
     if piece is None:
-        raise IllegalMoveError(f"there is no piece on {move.origin}")
+        raise IllegalMoveError(f"there is no piece on {path[0]}")
     if piece.player is not player:
-        raise IllegalMoveError(f"the piece on {move.origin} belongs to {piece.player.label}")
-    if move.destination == move.origin:
-        raise IllegalMoveError("a move may not end where it started")
+        raise IllegalMoveError(f"the piece on {path[0]} belongs to {piece.player.label}")
     return piece
 
 
 def _require_empty(board: Board, square: Square) -> None:
     if not board.is_empty(square):
         raise IllegalMoveError(f"{square} is occupied")
+
+
+# Building a move one hop at a time
+
+
+@dataclass(frozen=True, slots=True)
+class PartialMove:
+    """Where a move that has visited ``path`` so far can go next.
+
+    ``next_squares`` are the squares that may be added to the path;
+    ``complete`` says whether the path is already a legal move by itself (a
+    jump chain may be both complete and continuable); ``captures`` are the
+    squares captured so far.
+    """
+
+    next_squares: tuple[Square, ...]
+    complete: bool
+    captures: tuple[Square, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        """JSON form: ``{"next": [[r, c], ...], "complete": bool, "captures": [...]}``."""
+        return {
+            "next": [[sq.row, sq.col] for sq in self.next_squares],
+            "complete": self.complete,
+            "captures": [[sq.row, sq.col] for sq in self.captures],
+        }
+
+
+def continuations(board: Board, player: Player, path: Sequence[Square]) -> PartialMove:
+    """Squares that may extend a move begun along ``path`` (at least the origin).
+
+    Unlike :func:`legal_moves`, which keeps one path per outcome, this follows
+    the rules hop by hop, so every legal chain can be built: a piece may jump
+    any piece, in or out of a safety zone, and may pass back over its own
+    starting square (it just may not stop there). Raises
+    :class:`IllegalMoveError` if ``path`` itself is not a legal start.
+    """
+    squares = tuple(path)
+    origin = squares[0]
+    piece = board.piece_at(origin)
+    if piece is None or piece.player is not player:
+        raise IllegalMoveError(f"{player.label} has no piece on {origin}")
+
+    if len(squares) == 1:
+        steps = [
+            origin.offset(d_row, d_col)
+            for d_row, d_col in DIRECTIONS
+            if is_playable(origin.offset(d_row, d_col))
+            and board.is_empty(origin.offset(d_row, d_col))
+        ]
+        jumps = _open_hops(board, piece, origin, used=set(), origin=origin)
+        return PartialMove(tuple(steps + jumps), complete=False, captures=())
+
+    working = board.copy()
+    captures = tuple(c.square for c in _play_path(working, player, squares))
+    if is_step(squares[0], squares[1]):
+        return PartialMove((), complete=True, captures=())
+    used = set(pairwise(squares))
+    return PartialMove(
+        tuple(_open_hops(working, piece, squares[-1], used, origin)),
+        complete=squares[-1] != origin,
+        captures=captures,
+    )
+
+
+def _open_hops(
+    board: Board,
+    piece: Piece,
+    here: Square,
+    used: set[tuple[Square, Square]],
+    origin: Square | None,
+) -> list[Square]:
+    """Landing squares of the jumps ``piece`` (standing on ``here``) can make.
+
+    A hop may not repeat one already in ``used``. Landing on ``origin`` is
+    only offered when the chain could carry on from there, since a move may
+    not end on its origin; pass ``origin=None`` to skip that check.
+    """
+    landings = []
+    for d_row, d_col in DIRECTIONS:
+        over, there = here.offset(d_row, d_col), here.offset(2 * d_row, 2 * d_col)
+        jumped = board.piece_at(over)
+        if (
+            jumped is None
+            or not is_playable(there)
+            or not board.is_empty(there)
+            or (here, there) in used
+        ):
+            continue
+        if there == origin:
+            # Try the hop on a scratch board and see whether any jump follows.
+            scratch = board.copy()
+            scratch.move_piece(here, there)
+            if captures_when_jumping(piece, jumped, over):
+                scratch.remove_piece(over)
+            if not _open_hops(scratch, piece, there, used | {(here, there)}, origin=None):
+                continue
+        landings.append(there)
+    return landings
 
 
 # Legal-move generation
