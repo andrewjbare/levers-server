@@ -52,6 +52,14 @@
            overflow-y: auto; font-size: 0.9rem; }
   #moves .num { color: var(--muted); text-align: right; }
   #moves .result { grid-column: 1 / -1; font-weight: 600; }
+  #moves .ply { cursor: pointer; }
+  #moves .ply:hover { text-decoration: underline; }
+  #moves .future { color: var(--muted); opacity: 0.5; }        /* after the position being viewed */
+  #moves .shown { outline: 1px solid var(--ink); outline-offset: 1px; } /* the move just before it */
+  .history-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #scrub { width: 100%; margin: 8px 0 2px; accent-color: var(--ink); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .viewing { color: var(--orange); }
   #sideview { width: 100%; height: auto; display: block; }
   #beam { transition: transform 0.6s ease; }
   .settings-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -86,6 +94,15 @@
     </div>
     <div class="panel">
       <h2>Moves</h2>
+      <div class="history-row">
+        <button id="undo" title="Take back the last move">Undo</button>
+        <button id="first" title="Go to the start (Home)">⏮</button>
+        <button id="prev" title="Back one move (←)">◀</button>
+        <button id="next" title="Forward one move (→)">▶</button>
+        <button id="last" title="Back to the live game (End)">⏭</button>
+      </div>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through the game">
+      <div id="view-info" class="hint"></div>
       <div id="moves"></div>
       <ul id="events" class="log"></ul>
       <div class="hint">Squares: files a–i, ranks 1–12 from Blue's end. x = capture,
@@ -143,7 +160,10 @@ const MAX_TILT_DEG = 12;
 
 // ---- state -------------------------------------------------------------------
 
-let state = null;          // last snapshot from the server
+let state = null;          // the snapshot on screen: the live game, or a past position
+let live = null;           // the latest snapshot of the live game
+let viewPly = null;        // null while showing the live game; else how many moves in we are looking
+let viewRequest = 0;        // bumps on every view change so a slow, older answer is ignored
 let path = [];             // in-progress move: [[r, c], ...]; empty = nothing selected
 let viewer = "blue";       // whose end of the board is drawn nearest the screen bottom
 let computerTimer = null;  // pending timeout for the computer's next move
@@ -203,7 +223,9 @@ async function api(method, url, body) {
 
 async function load(method, url, body) {
   try {
-    state = await api(method, url, body);
+    state = live = await api(method, url, body);
+    viewPly = null;
+    viewRequest++;  // a live update overrides any past position still loading
     path = [];
     partial = null;
     $("error").textContent = "";
@@ -236,7 +258,7 @@ const opponentName = (k) => (state.opponents.find((o) => o.key === k) || { name:
 /** If a computer controls the side to move, ask the server to play after a short delay. */
 function scheduleComputerMove() {
   clearTimeout(computerTimer);
-  if (!state || !isComputerTurn() || $("pause").checked || computerBusy) return;
+  if (!state || viewPly !== null || !isComputerTurn() || $("pause").checked || computerBusy) return;
   const delay = Math.max(0, Number($("delay").value) || 0);
   computerTimer = setTimeout(async () => {
     computerBusy = true;
@@ -299,7 +321,7 @@ async function setPath(newPath) {
 // ---- input -------------------------------------------------------------------
 
 function onSquareClick(r, c) {
-  if (!state || state.game_over || isComputerTurn()) return;
+  if (!state || viewPly !== null || state.game_over || isComputerTurn()) return;
   const sq = [r, c];
   $("error").textContent = "";
   const atPieceNow = path.length > 1 && key(sq) === key(path[path.length - 1]);
@@ -342,7 +364,7 @@ function tokenSvg(x, y, kind, player, unit = CELL) {
 
 function render() {
   if (!state) return;
-  const newViewer = chooseViewer();
+  const newViewer = viewPly === null ? chooseViewer() : viewer;  // don't flip while scrubbing
   if (newViewer !== viewer) {
     viewer = newViewer;
     restartAnimation($("board"), "flipping");
@@ -351,6 +373,7 @@ function render() {
   renderSideView();
   renderStatus();
   renderMoveInfo();
+  renderHistoryControls();
   scheduleComputerMove();
 }
 
@@ -517,22 +540,85 @@ function renderStatus() {
 }
 
 /** Numbered move record: each line holds Blue's move then Orange's, as in chess. */
+/**
+ * Numbered move record of the whole live game: each line holds Blue's move
+ * then Orange's, as in chess. Click a move to see the board right after it;
+ * moves after the position on screen are dimmed.
+ */
 function renderMoves() {
+  const shownCount = state.history.length;  // half-moves made before the position on screen
   const lines = [];
-  for (const { player, notation } of state.history) {
+  live.history.forEach(({ player, notation }, index) => {
     const last = lines[lines.length - 1];
     if (!last || player === "blue" || last.orange !== undefined) lines.push({ blue: undefined, orange: undefined });
-    lines[lines.length - 1][player] = notation;
-  }
-  const cell = (text) => `<span>${text === undefined ? "…" : escapeHtml(text)}</span>`;
-  let html = lines.map((l, i) => `<span class="num">${i + 1}.</span>${cell(l.blue)}${l.orange === undefined && i === lines.length - 1 ? "<span></span>" : cell(l.orange)}`).join("");
-  if (state.game_over) {
-    const result = { blue: "1-0", orange: "0-1", draw: "½-½" }[state.winner];
+    lines[lines.length - 1][player] = { notation, index };
+  });
+  const cell = (entry) => {
+    if (entry === undefined) return "<span>…</span>";
+    const cls = ["ply", entry.index >= shownCount ? "future" : "", entry.index === shownCount - 1 ? "shown" : ""];
+    return `<span class="${cls.join(" ")}" data-ply="${plyOfEntry(entry.index)}">${escapeHtml(entry.notation)}</span>`;
+  };
+  let html = lines
+    .map((l, i) => `<span class="num">${i + 1}.</span>${cell(l.blue)}${l.orange === undefined && i === lines.length - 1 ? "<span></span>" : cell(l.orange)}`)
+    .join("");
+  if (live.game_over) {
+    const result = { blue: "1-0", orange: "0-1", draw: "½-½" }[live.winner];
     html += `<span class="result">${result}</span>`;
   }
   const box = $("moves");
   box.innerHTML = html || `<span class="num"></span><span>No moves yet.</span>`;
-  box.scrollTop = box.scrollHeight;
+  const marked = box.querySelector(".shown");
+  if (marked) marked.scrollIntoView({ block: "nearest" });
+  else if (viewPly === null) box.scrollTop = box.scrollHeight;
+}
+
+/** The position (number of moves played) right after half-move `index` of the record. */
+function plyOfEntry(index) {
+  return live.history_lengths.findIndex((count) => count > index);
+}
+
+// ---- history: undo and scrubbing --------------------------------------------
+
+/** Show the board after `ply` moves; the latest ply means the live game. */
+async function viewPosition(ply) {
+  if (!live) return;
+  ply = Math.max(0, Math.min(live.plies, ply));
+  const request = ++viewRequest;
+  path = [];
+  partial = null;
+  if (ply === live.plies) {
+    state = live;
+    viewPly = null;
+  } else {
+    try {
+      const snapshot = await api("POST", "/api/position", { ply });
+      if (request !== viewRequest) return;  // the user has already moved on
+      state = snapshot;
+      viewPly = ply;
+    } catch (err) {
+      $("error").textContent = err.message;
+    }
+  }
+  render();
+}
+
+const shownPly = () => (viewPly === null ? live.plies : viewPly);
+
+function undo() {
+  clearTimeout(computerTimer);
+  load("POST", "/api/undo");
+}
+
+function renderHistoryControls() {
+  const ply = shownPly(), total = live.plies;
+  $("scrub").max = total;
+  $("scrub").value = ply;
+  $("undo").disabled = total === 0;
+  $("first").disabled = $("prev").disabled = ply === 0;
+  $("next").disabled = $("last").disabled = ply === total;
+  $("view-info").innerHTML = viewPly === null
+    ? `Live game · ${total} move${total === 1 ? "" : "s"} played`
+    : `<span class="viewing">Looking back: after move ${ply} of ${total}.</span> Press ⏭ or End to return.`;
 }
 
 function renderMoveInfo() {
@@ -567,7 +653,26 @@ $("end-move").addEventListener("click", endMoveHere);
 $("cancel").addEventListener("click", cancelMove);
 $("new-game").addEventListener("click", newGame);
 $("pause").addEventListener("change", render);
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") cancelMove(); });
+$("undo").addEventListener("click", undo);
+$("first").addEventListener("click", () => viewPosition(0));
+$("prev").addEventListener("click", () => viewPosition(shownPly() - 1));
+$("next").addEventListener("click", () => viewPosition(shownPly() + 1));
+$("last").addEventListener("click", () => viewPosition(live.plies));
+$("scrub").addEventListener("input", (ev) => viewPosition(Number(ev.target.value)));
+$("moves").addEventListener("click", (ev) => {
+  const entry = ev.target.closest("[data-ply]");
+  if (entry) viewPosition(Number(entry.dataset.ply));
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") return cancelMove();
+  const inField = ev.target instanceof Element && ev.target.matches("input, select");
+  if (!live || inField) return;  // fields (and the slider) keep their own keys
+  const step = { ArrowLeft: shownPly() - 1, ArrowRight: shownPly() + 1, Home: 0, End: live.plies }[ev.key];
+  if (step !== undefined) {
+    ev.preventDefault();
+    viewPosition(step);
+  }
+});
 
 fetchState().then(fillSettings);
 </script>

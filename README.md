@@ -40,6 +40,7 @@ Pit computer opponents against each other from the command line:
 | `leverage/balance.py` | Torque, tilt, peg-removal penalties |
 | `leverage/game.py` | Turn flow, win conditions, JSON snapshot |
 | `leverage/opponents/` | Computer opponents, one algorithm per file, plus `registry.py` |
+| `leverage/timeline.py` | Every position of a game, for undo and replay |
 | `leverage/match.py`, `leverage/tournament.py` | Headless games and round-robin CLI |
 | `web/server.py` | Standard-library HTTP server and JSON API |
 | `web/static/index.html` | SVG board and click-to-move UI |

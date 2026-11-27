@@ -11,12 +11,15 @@ Endpoints (see ``docs/DESIGN.md``):
 - ``POST /api/move``   -> apply ``{"path": [[r, c], ...]}``; snapshot or 400
 - ``POST /api/computer-move`` -> let the computer play the current turn
 - ``POST /api/continuations`` -> ``{"path": [...]}`` -> next squares for a move in progress
+- ``POST /api/undo``     -> take back the last move (and a computer's reply)
+- ``POST /api/position`` -> ``{"ply": n}`` -> read-only snapshot after ``n`` moves
 - ``POST /api/new``    -> fresh game; optional ``{"tolerance", "blue", "orange"}``
 
 Each colour is controlled by a human or a computer opponent (see
 ``leverage.opponents``). Snapshots add two keys to ``Game.to_dict()``:
 ``controllers`` (``{"blue": "human" | opponent key, "orange": ...}``) and
-``opponents`` (the list of available computer opponents).
+``opponents`` (the list of available computer opponents), plus ``plies`` (moves
+played so far) and ``history_lengths`` (half-moves recorded at each ply).
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from typing import Any
 
 from leverage import Game, GameConfig, IllegalMoveError, Move, Player, Square
 from leverage.opponents import OPPONENTS, Opponent, create_opponent, describe_opponents
+from leverage.timeline import Timeline
 
 INDEX_HTML = Path(__file__).parent / "static" / "index.html"
 HUMAN = "human"
@@ -43,12 +47,16 @@ class BadRequestError(Exception):
 
 
 class GameState:
-    """Thread-safe holder for the single game served by this process."""
+    """Thread-safe holder for the single game served by this process.
+
+    The game is kept as a :class:`Timeline`, so every earlier position can be
+    shown again and moves can be taken back.
+    """
 
     def __init__(self) -> None:
         """Start with a fresh game."""
         self._lock = threading.Lock()
-        self._game = Game()
+        self._timeline = Timeline(Game())
         self._controllers: dict[Player, str] = dict.fromkeys(Player, HUMAN)
         self._opponents: dict[Player, Opponent] = {}
 
@@ -57,12 +65,61 @@ class GameState:
         with self._lock:
             return self._snapshot()
 
-    def _snapshot(self) -> dict[str, Any]:
-        """Game snapshot plus who controls each colour. Caller holds the lock."""
-        snapshot = self._game.to_dict()
+    @property
+    def _game(self) -> Game:
+        """The live position (read it; change it only through the timeline)."""
+        return self._timeline.current
+
+    def _snapshot(self, game: Game | None = None) -> dict[str, Any]:
+        """Snapshot of ``game`` (default: the live one) plus controllers and
+        timeline details. Caller holds the lock."""
+        snapshot = (game or self._game).to_dict()
         snapshot["controllers"] = {player.value: key for player, key in self._controllers.items()}
         snapshot["opponents"] = describe_opponents()
+        snapshot["plies"] = self._timeline.plies
+        snapshot["history_lengths"] = self._timeline.history_lengths()
         return snapshot
+
+    def undo(self, _payload: Any) -> dict[str, Any]:
+        """Take back the last move and return the new live snapshot.
+
+        Against a computer, its reply is taken back too, so the person
+        playing gets their own move back rather than watching the computer
+        immediately play again.
+
+        Raises:
+            BadRequestError: if no move has been played.
+        """
+        with self._lock:
+            if self._timeline.plies == 0:
+                raise BadRequestError("there is no move to undo")
+            self._timeline.undo()
+            someone_human = HUMAN in self._controllers.values()
+            while (
+                someone_human
+                and self._timeline.plies > 0
+                and self._game.current_player in self._opponents
+            ):
+                self._timeline.undo()
+            return self._snapshot()
+
+    def position(self, payload: Any) -> dict[str, Any]:
+        """Read-only snapshot of the game after ``payload["ply"]`` moves.
+
+        Raises:
+            BadRequestError: if the ply is missing or out of range.
+        """
+        ply = payload.get("ply") if isinstance(payload, dict) else None
+        if isinstance(ply, bool) or not isinstance(ply, int):
+            raise BadRequestError('expected a JSON object {"ply": integer}')
+        with self._lock:
+            try:
+                past = self._timeline.position(ply)
+            except IndexError as exc:
+                raise BadRequestError(str(exc)) from exc
+            snapshot = self._snapshot(past)
+            snapshot["legal_moves"] = []  # a past position is for looking at only
+            return snapshot
 
     def continuations(self, payload: Any) -> dict[str, Any]:
         """Where a move begun along ``payload["path"]`` can go next.
@@ -96,7 +153,7 @@ class GameState:
             opponent = self._opponents.get(self._game.current_player)
             if opponent is None:
                 raise BadRequestError("it is a human player's turn")
-            self._game.apply_move(opponent.choose_move(self._game))
+            self._timeline.play(opponent.choose_move(self._game))
             return self._snapshot()
 
     def move(self, payload: Any) -> dict[str, Any]:
@@ -115,7 +172,7 @@ class GameState:
             if self._game.current_player in self._opponents and not self._game.is_over:
                 raise BadRequestError("it is the computer's turn")
             try:
-                self._game.apply_move(move)
+                self._timeline.play(move)
             except IllegalMoveError as exc:
                 raise BadRequestError(str(exc)) from exc
             return self._snapshot()
@@ -137,7 +194,7 @@ class GameState:
             raise BadRequestError(str(exc)) from exc
         controllers = {player: _controller(payload, player) for player in Player}
         with self._lock:
-            self._game = game
+            self._timeline = Timeline(game)
             self._controllers = controllers
             self._opponents = {
                 player: create_opponent(key) for player, key in controllers.items() if key != HUMAN
@@ -182,6 +239,8 @@ API_ROUTES: dict[tuple[str, str], JsonHandler] = {
     ("POST", "/api/move"): STATE.move,
     ("POST", "/api/computer-move"): STATE.computer_move,
     ("POST", "/api/continuations"): STATE.continuations,
+    ("POST", "/api/undo"): STATE.undo,
+    ("POST", "/api/position"): STATE.position,
     ("POST", "/api/new"): STATE.reset,
 }
 

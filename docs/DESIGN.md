@@ -208,11 +208,14 @@ Standard library only (`http.server`), one game in memory.
 | GET  | `/api/state` | — | snapshot |
 | POST | `/api/move` | `{"path": [[r, c], ...]}` | snapshot, or 400 `{"error": "..."}` |
 | POST | `/api/continuations` | `{"path": [[r, c], ...]}` | `{"next": [[r, c], ...], "complete": bool, "captures": [[r, c], ...]}`, or 400 if the path is illegal |
+| POST | `/api/undo` | — | live snapshot after taking back the last move; against a computer, its reply is taken back too so a human is to move; 400 if nothing to undo |
+| POST | `/api/position` | `{"ply": n}` | read-only snapshot after `n` moves (`legal_moves` empty), for replay; 400 if out of range |
 | POST | `/api/computer-move` | — | snapshot after the computer controlling the current colour moves; 400 if a human is to move or the game is over |
 | POST | `/api/new` | optional `{"tolerance": float, "blue": ctrl, "orange": ctrl}` | snapshot of a fresh game (400 if tolerance < 3.25 or not a number); omitted → default |
 
 `ctrl` is `"human"` (default) or an opponent key. `/api/move` returns 400
-while a computer controls the side to move. Web snapshots add
+while a computer controls the side to move. Web snapshots add `"plies"` (moves played) and `"history_lengths"`
+(half-moves recorded at each ply), and
 `"controllers": {"blue": ctrl, "orange": ctrl}` and
 `"opponents": [{"key", "name", "description"}, ...]` to `Game.to_dict()`.
 

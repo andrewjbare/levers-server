@@ -45,3 +45,35 @@ def test_continuations_endpoint() -> None:
         state.continuations({"path": [[4, 3], [4, 5]]})  # e3 e5: nothing to jump
     with pytest.raises(BadRequestError):
         state.continuations({"path": []})
+
+
+def test_undo_against_a_computer_takes_back_its_reply_too() -> None:
+    state = GameState()
+    state.reset({"orange": "random"})
+    state.move({"path": first_legal_path(state)})
+    state.computer_move(None)
+    assert state.snapshot()["plies"] == 2
+    snapshot = state.undo(None)
+    assert snapshot["plies"] == 0  # back to Blue (the human) to move
+    assert snapshot["current_player"] == "blue"
+    with pytest.raises(BadRequestError, match="no move to undo"):
+        state.undo(None)
+
+
+def test_undo_between_humans_takes_back_one_move() -> None:
+    state = GameState()
+    state.move({"path": first_legal_path(state)})
+    state.move({"path": first_legal_path(state)})
+    assert state.undo(None)["current_player"] == "orange"
+
+
+def test_position_is_a_read_only_view_of_the_past() -> None:
+    state = GameState()
+    state.move({"path": first_legal_path(state)})
+    past = state.position({"ply": 0})
+    assert past["history"] == []
+    assert past["legal_moves"] == []
+    assert past["plies"] == 1
+    assert state.snapshot()["plies"] == 1  # viewing changed nothing
+    with pytest.raises(BadRequestError):
+        state.position({"ply": 5})
