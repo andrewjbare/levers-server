@@ -29,6 +29,9 @@
   #board { display: block; width: 100%; height: auto; max-height: calc(100vh - 70px);
            user-select: none; }
   @media (max-width: 760px) { #board { max-height: none; } }
+  #board-wrap { position: relative; min-width: 0; }
+  #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #fx .ripple { transform-box: fill-box; transform-origin: center; }
   #board.flipping { animation: flip-in 0.35s ease; }
   @keyframes flip-in { from { opacity: 0.2; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 
@@ -61,7 +64,8 @@
   button:disabled { opacity: 0.4; cursor: default; }
   .viewing { color: var(--orange); }
   #sideview { width: 100%; height: auto; display: block; }
-  #beam { transition: transform 0.6s ease; }
+  /* The seesaw swings to its new angle with a slight overshoot. */
+  #beam, #needle { transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.64, 1); }
   .settings-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
   .settings-row > label:first-child { min-width: 6.5em; }
   .clickable { cursor: pointer; }
@@ -77,7 +81,12 @@
 </header>
 
 <div class="layout">
-  <svg id="board" aria-label="Game board"></svg>
+  <div id="board-wrap">
+    <svg id="board" aria-label="Game board"></svg>
+    <!-- Short-lived effects (ripples, pieces about to vanish) sit in their own layer
+         so redrawing the board never cuts them off. -->
+    <svg id="fx" aria-hidden="true"></svg>
+  </div>
 
   <div class="side">
     <div id="banner" class="banner hidden"></div>
@@ -107,8 +116,6 @@
       <div id="view-info" class="hint"></div>
       <div id="moves"></div>
       <ul id="events" class="log"></ul>
-      <div class="hint">Squares: files a–i, ranks 1–12 from Blue's end. x = capture,
-        B / O = Blue / Orange side tipped down (one letter per peg), # = game over, -- = pass.</div>
     </div>
     <div class="panel">
       <h2>Settings</h2>
@@ -155,6 +162,7 @@ const THEME = {
   selectable: "#4cc46e",  // ring on pieces you can move
   path: "#f1ebdc",        // the move being built
   ghost: "#8e939b",       // trail of the previous move
+  ripple: "#ff4d4d",      // ring when a piece or peg leaves the board
   tray: "#1d2024",
   ground: "#4a4f57", fulcrum: "#8a8f98", beam: "#8a6a3a",
   levelBand: "#22402a", gaugeLine: "#6a6f78", needle: "#ff5a4f",
@@ -224,7 +232,13 @@ async function api(method, url, body) {
   return data;
 }
 
-async function load(method, url, body) {
+/**
+ * Fetch a snapshot of the live game and show it. When it is one move on from
+ * the last one, the move is animated; `submitted` means this page made the
+ * move, so the piece is already where it ends up and does not slide again.
+ */
+async function load(method, url, body, { submitted = false } = {}) {
+  const before = live;
   try {
     state = live = await api(method, url, body);
     viewPly = null;
@@ -236,10 +250,13 @@ async function load(method, url, body) {
     $("error").textContent = err.message;
   }
   render();
+  if (before && live.plies === before.plies + 1 && live.last_move) {
+    playMoveEffects(before, live, { slide: !submitted });
+  }
 }
 
 const fetchState = () => load("GET", "/api/state");
-const submitMove = () => load("POST", "/api/move", { path });
+const submitMove = () => load("POST", "/api/move", { path }, { submitted: true });
 
 /** Start a new game with the chosen players; an empty tolerance box means "use the default". */
 async function newGame() {
@@ -262,7 +279,8 @@ const opponentName = (k) => (state.opponents.find((o) => o.key === k) || { name:
 function scheduleComputerMove() {
   clearTimeout(computerTimer);
   if (!state || viewPly !== null || !isComputerTurn() || $("pause").checked || computerBusy) return;
-  const delay = Math.max(0, Number($("delay").value) || 0);
+  const animationLeft = Math.max(0, effectsUntil - performance.now());
+  const delay = Math.max(0, Number($("delay").value) || 0) + animationLeft;
   computerTimer = setTimeout(async () => {
     computerBusy = true;
     await load("POST", "/api/computer-move");
@@ -346,6 +364,80 @@ function cancelMove() {
   setPath([]);
 }
 
+// ---- move animations --------------------------------------------------------
+
+const HOP_MS = 200;        // time a sliding piece takes per square it hops to
+const RIPPLE_MS = 600;     // a red ripple's lifetime
+let effectsUntil = 0;      // performance.now() when the current animations end
+
+/**
+ * Animate the move that turned `before` into `after`:
+ *  - the moving piece slides through every square of its path (unless it is
+ *    already there because this page just played it);
+ *  - each captured piece stays visible until the slide passes over it, then
+ *    vanishes with a red ripple;
+ *  - scoring pegs that came off ripple out once the piece has landed.
+ */
+function playMoveEffects(before, after, { slide }) {
+  const { path: hops, captures } = after.last_move;
+  const end = hops[hops.length - 1];
+  const slideMs = slide ? (hops.length - 1) * HOP_MS : 0;
+
+  if (slide) {
+    const mover = after.pieces.find((pc) => pc.row === end[0] && pc.col === end[1]);
+    const el = mover && $("board").querySelector(`[data-piece="${mover.id}"]`);
+    if (el) {
+      const offset = ([r, c]) => `translate(${px(r, c) - px(...end)}px, ${py(r, c) - py(...end)}px)`;
+      el.animate(hops.map((sq) => ({ transform: offset(sq) })), { duration: slideMs, easing: "ease-in-out" });
+    }
+  }
+
+  // A captured piece goes when the hop that jumps it finishes.
+  captures.forEach((sq) => {
+    const hop = hops.findIndex((h, i) => i > 0 && (h[0] + hops[i - 1][0]) / 2 === sq[0] && (h[1] + hops[i - 1][1]) / 2 === sq[1]);
+    const piece = before.pieces.find((pc) => pc.row === sq[0] && pc.col === sq[1]);
+    const at = slide ? hop * HOP_MS : 0;
+    if (piece) vanish(px(...sq), py(...sq), piece.size, piece.player, at);
+  });
+
+  // Scoring pegs fill their row from the top, so the ones removed sit just past those left.
+  let delay = slideMs;
+  for (const player of ["blue", "orange"]) {
+    for (let row = after.pegs[player]; row < before.pegs[player]; row++) {
+      const col = after.peg_cols[player];
+      vanish(px(row, col), py(row, col), "peg", player, delay);
+      delay += 120;
+    }
+  }
+  effectsUntil = performance.now() + Math.max(slideMs, delay) + RIPPLE_MS / 2;
+}
+
+/** Show a piece at (x, y) that disappears after `delayMs` with a red ripple. */
+function vanish(x, y, kind, player, delayMs) {
+  const fx = $("fx");
+  const ghost = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  ghost.innerHTML = tokenSvg(x, y, kind, player);
+  fx.appendChild(ghost);
+  setTimeout(() => {
+    ghost.remove();
+    ripple(x, y);
+  }, delayMs);
+}
+
+/** A red ring that grows outward from (x, y) and fades. */
+function ripple(x, y) {
+  const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  Object.entries({
+    cx: x, cy: y, r: CELL * 0.3, fill: "none", stroke: THEME.ripple, "stroke-width": 3,
+    "vector-effect": "non-scaling-stroke", class: "ripple",
+  }).forEach(([name, value]) => ring.setAttribute(name, value));
+  $("fx").appendChild(ring);
+  ring.animate(
+    [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(3.2)", opacity: 0 }],
+    { duration: RIPPLE_MS, easing: "ease-out" },
+  ).onfinish = () => ring.remove();
+}
+
 // ---- drawing pieces ----------------------------------------------------------
 // Every token is drawn centred on (x, y) with radius relative to `unit`.
 //   small  : plain disc in the player's colour
@@ -394,6 +486,7 @@ function renderBoard() {
   const W = GUTTER + boardW + 2 * PAD + TRAY, H = boardH + 2 * PAD + GUTTER;
   const svg = $("board");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  $("fx").setAttribute("viewBox", `0 0 ${W} ${H}`);
 
   const zoneOf = {};
   for (const p of ["blue", "orange"]) for (const sq of state.safety_zones[p]) zoneOf[key(sq)] = p;
@@ -425,7 +518,7 @@ function renderBoard() {
       cells += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="3" fill="${THEME.holeDot}" pointer-events="none"/>`;
 
       const pc = pieceAt[k];
-      if (pc) tokens += tokenSvg(px(r, c), py(r, c), pc.size, pc.player);
+      if (pc) tokens += `<g data-piece="${pc.id}">${tokenSvg(px(r, c), py(r, c), pc.size, pc.player)}</g>`;
       if (selectable.has(k) && path.length === 0) marks += ring(r, c, THEME.selectable, 2);
       if (pathKeys.has(k)) marks += ring(r, c, THEME.path, 3);
       if (awaitingConfirm() && k === key(path[path.length - 1])) {
@@ -503,19 +596,27 @@ function capturedSoFar(player) {
 }
 
 function trayHalf(player, top, height) {
-  const x0 = BX + displayCols() * CELL + 10, unit = CELL * 0.65, cols = 3;
-  const lost = [
-    ...state.captured[player],
-    ...capturedSoFar(player),  // taken during the move being built
-    ...Array(state.pegs_lost[player]).fill("peg"),
+  // The tray box, and a centred grid of equal slots inside it with the same
+  // padding on every side. Captured pieces fill the grid first; scoring pegs
+  // start on a fresh row so the two never share one.
+  const cols = 3, pad = 8;
+  const boxX = BX + displayCols() * CELL + 6, boxY = top + 2, boxW = TRAY - 8, boxH = height - 4;
+  const slot = (boxW - 2 * pad) / cols;
+  const pieces = [...state.captured[player], ...capturedSoFar(player)];  // incl. the move being built
+  const pegs = state.pegs_lost[player];
+  const firstPegSlot = Math.ceil(pieces.length / cols) * cols;
+  const slots = [
+    ...pieces.map((kind, i) => [kind, i]),
+    ...Array.from({ length: pegs }, (_, i) => ["peg", firstPegSlot + i]),
   ];
-  let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}"
+
+  let out = `<rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}"
     fill="${THEME.tray}" stroke="${COLORS[player]}" stroke-width="1.5"/>`;
-  lost.forEach((kind, i) => {
-    const cx = x0 + unit * 0.6 + (i % cols) * unit;
-    const cy = top + 20 + Math.floor(i / cols) * unit;
-    out += tokenSvg(cx, cy, kind, player, unit);
-  });
+  for (const [kind, index] of slots) {
+    const cx = boxX + pad + slot * ((index % cols) + 0.5);
+    const cy = boxY + pad + slot * (Math.floor(index / cols) + 0.5);
+    out += tokenSvg(cx, cy, kind, player, slot);
+  }
   return out;
 }
 
@@ -527,32 +628,48 @@ const ring = (r, c, color, w) =>
  * Side-on view of the seesaw: the viewer's end on the left, the opponent's on
  * the right. Positive torque pushes Orange's end down.
  */
+let sideViewKey = null;  // the viewer and tolerance the side view was last drawn for
+let shownTorque = 0;     // the torque the side view currently shows
+
+/**
+ * Side-on view of the seesaw: the viewer's end on the left, the opponent's on
+ * the right. Positive torque pushes Orange's end down.
+ *
+ * The drawing is built once and afterwards only the beam's angle and the
+ * needle's position change, so CSS animates the tilt instead of snapping. When
+ * the board flips (or the tolerance changes) it is redrawn showing the
+ * previous tilt from the new side, and then swings to the new one.
+ */
 function renderSideView() {
   const left = viewer, right = other(viewer);
-  const ratio = state.torque / (4 * state.tolerance);
-  const t = Math.max(-1, Math.min(1, ratio));
-  const orangeDown = t * MAX_TILT_DEG;                       // degrees, clockwise if orange is right
-  const angle = right === "orange" ? orangeDown : -orangeDown;
-  const cx = 160, cy = 62, half = 130;
-
-  // Torque gauge: shaded "level" band, needle at the current torque.
-  const span = 3 * state.tolerance;
+  const cx = 160, cy = 62, half = 130, gy = 128;
+  const span = 3 * state.tolerance;                           // the gauge shows ±3 tolerances
   const gx = (v) => cx + (Math.max(-span, Math.min(span, v)) / span) * half;
   const toward = (v) => (right === "orange" ? v : -v);       // screen-right is the right player's side
-  const gy = 128;
+  const angleFor = (torque) => toward(Math.max(-1, Math.min(1, torque / (4 * state.tolerance))) * MAX_TILT_DEG);
+  const needleFor = (torque) => gx(toward(torque)) - cx;
 
-  const end = (x, player) =>
-    `<rect x="${x - 14}" y="${cy - 9}" width="28" height="18" fill="${COLORS[player]}"/>`;
-  $("sideview").innerHTML = `
-    <line x1="10" y1="${cy + 48}" x2="310" y2="${cy + 48}" stroke="${THEME.ground}"/>
-    <polygon points="${cx},${cy + 4} ${cx - 22},${cy + 48} ${cx + 22},${cy + 48}" fill="${THEME.fulcrum}"/>
-    <g id="beam" style="transform-origin:${cx}px ${cy}px; transform: rotate(${angle}deg)">
-      <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" fill="${THEME.beam}"/>
-      ${end(cx - half + 14, left)}${end(cx + half - 14, right)}
-    </g>
-    <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="${THEME.levelBand}"/>
-    <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="${THEME.gaugeLine}"/>
-    <line x1="${gx(toward(state.torque))}" y1="${gy - 9}" x2="${gx(toward(state.torque))}" y2="${gy + 9}" stroke="${THEME.needle}" stroke-width="3"/>`;
+  const buildKey = `${viewer}|${state.tolerance}`;
+  if (buildKey !== sideViewKey) {
+    sideViewKey = buildKey;
+    const end = (x, player) =>
+      `<rect x="${x - 14}" y="${cy - 9}" width="28" height="18" fill="${COLORS[player]}"/>`;
+    $("sideview").innerHTML = `
+      <line x1="10" y1="${cy + 48}" x2="310" y2="${cy + 48}" stroke="${THEME.ground}"/>
+      <polygon points="${cx},${cy + 4} ${cx - 22},${cy + 48} ${cx + 22},${cy + 48}" fill="${THEME.fulcrum}"/>
+      <g id="beam" style="transform-origin:${cx}px ${cy}px; transform: rotate(${angleFor(shownTorque)}deg)">
+        <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" fill="${THEME.beam}"/>
+        ${end(cx - half + 14, left)}${end(cx + half - 14, right)}
+      </g>
+      <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="${THEME.levelBand}"/>
+      <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="${THEME.gaugeLine}"/>
+      <line id="needle" x1="${cx}" y1="${gy - 9}" x2="${cx}" y2="${gy + 9}" stroke="${THEME.needle}" stroke-width="3"
+        style="transform: translateX(${needleFor(shownTorque)}px)"/>`;
+    $("beam").getBoundingClientRect();  // commit the old tilt so the change below animates
+  }
+  $("beam").style.transform = `rotate(${angleFor(state.torque)}deg)`;
+  $("needle").style.transform = `translateX(${needleFor(state.torque)}px)`;
+  shownTorque = state.torque;
 
   const tiltText = { level: "Level", blue: "Blue end down", orange: "Orange end down" }[state.tilt];
   $("balance").innerHTML =
