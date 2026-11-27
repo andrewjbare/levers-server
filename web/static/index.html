@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leverage</title>
+<style>
+  :root {
+    --blue: #2b6cd6; --blue-light: #a9c6f7;
+    --orange: #f08a24; --orange-light: #ffd2a3;
+    --peg: #9a9a9a; --ink: #222; --muted: #666; --bg: #f4f1ea;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  #status { font-size: 1rem; }
+
+  /* Board on the left, panels on the right; stacked on narrow screens. */
+  .layout { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+            align-items: start; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  /* The board fills its column's width, but never grows taller than the window
+     (it then stays centred in the column). On phones it may scroll. */
+  #board { display: block; width: 100%; height: auto; max-height: calc(100vh - 70px);
+           user-select: none; }
+  @media (max-width: 760px) { #board { max-height: none; } }
+  #board.flipping { animation: flip-in 0.35s ease; }
+  @keyframes flip-in { from { opacity: 0.2; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+
+  .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .panel { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; }
+  .panel h2 { margin: 0 0 6px; font-size: 1rem; }
+  .blue { color: var(--blue); font-weight: 600; }
+  .orange { color: var(--orange); font-weight: 600; }
+  .banner { padding: 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 1.1rem; text-align: center; }
+  .error { color: #b00020; min-height: 1.2em; }
+  .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+  .hidden { display: none; }
+  button, select, input { font: inherit; }
+  button { padding: 6px 12px; cursor: pointer; }
+  ul.log { margin: 0; padding-left: 18px; max-height: 180px; overflow-y: auto; font-size: 0.9rem; }
+  #sideview { width: 100%; height: auto; display: block; }
+  #beam { transition: transform 0.6s ease; }
+  .settings-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .settings-row > label:first-child { min-width: 6.5em; }
+  .clickable { cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Leverage</h1>
+  <div id="status"></div>
+</header>
+
+<div class="layout">
+  <svg id="board" aria-label="Game board"></svg>
+
+  <div class="side">
+    <div id="banner" class="banner hidden"></div>
+    <div class="panel">
+      <h2>Balance</h2>
+      <svg id="sideview" viewBox="0 0 320 150" aria-label="Side view of the seesaw"></svg>
+      <div id="balance"></div>
+    </div>
+    <div class="panel">
+      <h2>Move</h2>
+      <div id="move-info"></div>
+      <div style="margin-top:6px">
+        <button id="end-move" class="hidden">End move here</button>
+        <button id="cancel" class="hidden">Cancel (Esc)</button>
+      </div>
+      <div id="error" class="error"></div>
+    </div>
+    <div class="panel">
+      <h2>Last events</h2>
+      <ul id="events" class="log"></ul>
+    </div>
+    <div class="panel">
+      <h2>Settings</h2>
+      <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
+      <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
+      <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.5" min="3.5" style="width:6em"></div>
+      <button id="new-game">New game</button>
+      <div class="hint">Players and tolerance (lower = more sensitive, minimum 3.5) apply to the next new game.</div>
+      <hr>
+      <div class="settings-row">
+        <label for="delay">Computer delay</label>
+        <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
+      </div>
+      <label><input id="pause" type="checkbox"> Pause computer players</label>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---- constants ---------------------------------------------------------------
+
+const CELL = 40;                       // SVG units per hole
+const PAD = 10;                        // margin around the board
+const TRAY = 2.2 * CELL;               // width of the "off the board" strip
+const COLORS = { blue: "#2b6cd6", orange: "#f08a24" };
+const LIGHT = { blue: "#a9c6f7", orange: "#ffd2a3" };
+const ZONE_FILL = { blue: "#d6e4fb", orange: "#fde3c8" };
+const PEG_COLOR = "#9a9a9a";
+const MAX_TILT_DEG = 12;
+
+// ---- state -------------------------------------------------------------------
+
+let state = null;          // last snapshot from the server
+let path = [];             // in-progress move: [[r, c], ...]; empty = nothing selected
+let viewer = "blue";       // whose end of the board is drawn nearest the screen bottom
+let computerTimer = null;  // pending timeout for the computer's next move
+let computerBusy = false;  // a computer move request is in flight
+
+const $ = (id) => document.getElementById(id);
+const key = (sq) => sq[0] + "," + sq[1];
+const samePrefix = (full, prefix) => prefix.every((sq, i) => full[i] && key(full[i]) === key(sq));
+const other = (player) => (player === "blue" ? "orange" : "blue");
+const titleCase = (p) => p[0].toUpperCase() + p.slice(1);
+const playerSpan = (p) => `<span class="${p}">${titleCase(p)}</span>`;
+
+// ---- orientation -------------------------------------------------------------
+// The engine's board is 9 rows x 15 columns with Blue's pegs in column 0 and
+// Orange's in column 14. On screen it is turned on end: you sit at your own
+// peg row (the bottom) and look up the board toward your opponent.
+
+const displayCols = () => state.rows;  // across the screen
+const displayRows = () => state.cols;  // up the screen
+
+/** Screen grid position {x, y} (in holes) of engine square (r, c) for the current viewer. */
+function toScreen(r, c) {
+  if (viewer === "blue") return { x: r, y: state.cols - 1 - c };
+  return { x: state.rows - 1 - r, y: c };
+}
+
+const px = (r, c) => PAD + toScreen(r, c).x * CELL + CELL / 2;
+const py = (r, c) => PAD + toScreen(r, c).y * CELL + CELL / 2;
+
+/** Who sits at the bottom: the player to move in hotseat, the human vs a computer, else Blue. */
+function chooseViewer() {
+  const humans = ["blue", "orange"].filter((p) => state.controllers[p] === "human");
+  if (humans.length === 2) return state.game_over ? viewer : state.current_player;
+  if (humans.length === 1) return humans[0];
+  return "blue";
+}
+
+// ---- server calls ------------------------------------------------------------
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function load(method, url, body) {
+  try {
+    state = await api(method, url, body);
+    path = [];
+    $("error").textContent = "";
+  } catch (err) {
+    $("error").textContent = err.message;
+  }
+  render();
+}
+
+const fetchState = () => load("GET", "/api/state");
+const submitMove = () => load("POST", "/api/move", { path });
+
+/** Start a new game with the chosen players; an empty tolerance box means "use the default". */
+async function newGame() {
+  const body = { blue: $("ctrl-blue").value, orange: $("ctrl-orange").value };
+  const raw = $("tolerance").value.trim();
+  const num = Number(raw);
+  if (raw !== "") body.tolerance = Number.isFinite(num) ? num : raw;  // server reports bad text
+  clearTimeout(computerTimer);
+  await load("POST", "/api/new", body);
+  fillSettings();
+}
+
+// ---- computer players --------------------------------------------------------
+
+const controllerOf = (player) => state.controllers[player];
+const isComputerTurn = () => !state.game_over && controllerOf(state.current_player) !== "human";
+const opponentName = (k) => (state.opponents.find((o) => o.key === k) || { name: "Human" }).name;
+
+/** If a computer controls the side to move, ask the server to play after a short delay. */
+function scheduleComputerMove() {
+  clearTimeout(computerTimer);
+  if (!state || !isComputerTurn() || $("pause").checked || computerBusy) return;
+  const delay = Math.max(0, Number($("delay").value) || 0);
+  computerTimer = setTimeout(async () => {
+    computerBusy = true;
+    await load("POST", "/api/computer-move");
+    computerBusy = false;
+    scheduleComputerMove();
+  }, delay);
+}
+
+/** Populate the player dropdowns and tolerance box from the current snapshot. */
+function fillSettings() {
+  if (!state) return;
+  const options = [{ key: "human", name: "Human", description: "" }, ...state.opponents];
+  for (const player of ["blue", "orange"]) {
+    const select = $(`ctrl-${player}`);
+    select.innerHTML = options
+      .map((o) => `<option value="${o.key}" title="${escapeHtml(o.description)}">${escapeHtml(o.name)}</option>`)
+      .join("");
+    select.value = controllerOf(player);
+  }
+  $("tolerance").value = state.tolerance;
+}
+
+// ---- move building (pure filtering of state.legal_moves) ---------------------
+
+const matchingMoves = () => state.legal_moves.filter((m) => samePrefix(m.path, path));
+const origins = () => new Set(state.legal_moves.map((m) => key(m.path[0])));
+
+/** Squares that would extend the current partial path. */
+function nextSquares() {
+  const out = new Map();
+  if (path.length === 0) return out;
+  for (const m of matchingMoves()) {
+    if (m.path.length > path.length) out.set(key(m.path[path.length]), m.path[path.length]);
+  }
+  return out;
+}
+
+/** The legal move exactly equal to the current path, if any. */
+function completeMove() {
+  if (path.length < 2) return null;
+  return matchingMoves().find((m) => m.path.length === path.length) || null;
+}
+
+/** Captures known for the current path: exact match, else common to all continuations. */
+function knownCaptures() {
+  const exact = completeMove();
+  if (exact) return exact.captures;
+  const moves = matchingMoves();
+  if (path.length < 2 || moves.length === 0) return [];
+  return moves[0].captures.filter((sq) => moves.every((m) => m.captures.some((c) => key(c) === key(sq))));
+}
+
+// ---- input -------------------------------------------------------------------
+
+function onSquareClick(r, c) {
+  if (!state || state.game_over || isComputerTurn()) return;
+  const sq = [r, c];
+  $("error").textContent = "";
+  if (path.length > 0 && key(sq) === key(path[0])) {         // re-click origin cancels
+    path = [];
+  } else if (path.length <= 1 && origins().has(key(sq))) {   // (re)select a piece
+    path = [sq];
+  } else if (nextSquares().has(key(sq))) {                   // extend the path
+    path = [...path, sq];
+    // Auto-submit when the path is a complete move that cannot go further.
+    if (completeMove() && nextSquares().size === 0) return submitMove();
+  }
+  render();
+}
+
+function cancelMove() {
+  path = [];
+  render();
+}
+
+// ---- drawing pieces ----------------------------------------------------------
+// Every token is drawn centred on (x, y) with radius relative to `unit`.
+//   small  : plain disc in the player's colour
+//   medium : bigger disc with a light dot in the middle
+//   large  : biggest; a coloured centre dot inside a light disc, coloured rim
+//   peg    : grey disc the size of a small piece (the same weight)
+
+function tokenSvg(x, y, kind, player, unit = CELL) {
+  const color = COLORS[player], light = LIGHT[player];
+  const disc = (r, fill, stroke = "#222", sw = 1) =>
+    `<circle cx="${x}" cy="${y}" r="${r * unit}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  switch (kind) {
+    case "small": return disc(0.2, color);
+    case "medium": return disc(0.3, color) + disc(0.11, light, "none", 0);
+    case "large": return disc(0.4, light, color, unit * 0.07) + disc(0.16, color, "none", 0);
+    case "peg": return disc(0.2, PEG_COLOR, "#555");
+  }
+  return "";
+}
+
+// ---- rendering ---------------------------------------------------------------
+
+function render() {
+  if (!state) return;
+  const newViewer = chooseViewer();
+  if (newViewer !== viewer) {
+    viewer = newViewer;
+    restartAnimation($("board"), "flipping");
+  }
+  renderBoard();
+  renderSideView();
+  renderStatus();
+  renderMoveInfo();
+  scheduleComputerMove();
+}
+
+function restartAnimation(el, cls) {
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();  // force reflow so the animation replays
+  el.classList.add(cls);
+}
+
+function renderBoard() {
+  const boardW = displayCols() * CELL, boardH = displayRows() * CELL;
+  const W = boardW + 2 * PAD + TRAY, H = boardH + 2 * PAD;
+  const svg = $("board");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  const zoneOf = {};
+  for (const p of ["blue", "orange"]) for (const sq of state.safety_zones[p]) zoneOf[key(sq)] = p;
+  const pieceAt = {};
+  for (const pc of state.pieces) pieceAt[key([pc.row, pc.col])] = pc;
+  const pegCols = new Set([state.peg_cols.blue, state.peg_cols.orange]);
+  const selectable = path.length <= 1 && !state.game_over && !isComputerTurn() ? origins() : new Set();
+  const next = nextSquares();
+  const captures = new Set(knownCaptures().map(key));
+  const pathKeys = new Set(path.map(key));
+
+  let cells = "", tokens = "", marks = "";
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      const k = key([r, c]);
+      const { x, y } = toScreen(r, c);
+      const zone = zoneOf[k];
+      const fill = pegCols.has(c) ? "#c9b48f" : zone ? ZONE_FILL[zone] : "#e8d6b0";
+      const clickable = selectable.has(k) || next.has(k) || pathKeys.has(k);
+      cells += `<rect class="${clickable ? "clickable" : ""}" data-r="${r}" data-c="${c}"
+        x="${PAD + x * CELL}" y="${PAD + y * CELL}" width="${CELL}" height="${CELL}"
+        fill="${fill}" stroke="${zone ? COLORS[zone] : "#b59b6a"}" stroke-width="${zone ? 1.5 : 0.5}"/>`;
+      cells += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="3" fill="#8a7350" pointer-events="none"/>`;
+
+      const pc = pieceAt[k];
+      if (pc) tokens += tokenSvg(px(r, c), py(r, c), pc.size, pc.player);
+      if (selectable.has(k) && path.length === 0) marks += ring(r, c, "#2a9d3a", 2);
+      if (pathKeys.has(k)) marks += ring(r, c, "#111", 3);
+      if (next.has(k)) marks += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="7" fill="#2a9d3a" opacity="0.85"/>`;
+      if (captures.has(k)) marks += cross(r, c);
+    }
+  }
+  // Remaining scoring pegs sit in each player's end row.
+  for (const p of ["blue", "orange"]) {
+    for (let r = 0; r < state.pegs[p]; r++) tokens += tokenSvg(px(r, state.peg_cols[p]), py(r, state.peg_cols[p]), "peg", p);
+  }
+  if (path.length > 1) {
+    const pts = path.map(([r, c]) => `${px(r, c)},${py(r, c)}`).join(" ");
+    marks += `<polyline points="${pts}" fill="none" stroke="#111" stroke-width="3" stroke-dasharray="6 4"/>`;
+  }
+
+  svg.innerHTML = `
+    <rect x="${PAD - 4}" y="${PAD - 4}" width="${boardW + 8}" height="${boardH + 8}" rx="6" fill="#8a6a3a"/>
+    ${cells}${tokens}<g pointer-events="none">${marks}</g>
+    ${trayHalf(other(viewer), PAD, boardH / 2)}
+    ${trayHalf(viewer, PAD + boardH / 2, boardH / 2)}`;
+}
+
+/** The strip beside the board listing what `player` has lost: captured pieces, then scoring pegs. */
+function trayHalf(player, top, height) {
+  const x0 = PAD + displayCols() * CELL + 10, unit = CELL * 0.65, cols = 3;
+  const lost = [...state.captured[player], ...Array(state.pegs_lost[player]).fill("peg")];
+  let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}" rx="6"
+    fill="#fff" stroke="${COLORS[player]}" stroke-width="1.5" opacity="0.9"/>
+    <text x="${x0 + (TRAY - 12) / 2}" y="${top + 18}" font-size="11" text-anchor="middle"
+      fill="${COLORS[player]}" font-weight="600">${titleCase(player)} lost</text>`;
+  lost.forEach((kind, i) => {
+    const cx = x0 + unit * 0.6 + (i % cols) * unit;
+    const cy = top + 34 + Math.floor(i / cols) * unit;
+    out += tokenSvg(cx, cy, kind, player, unit);
+  });
+  return out;
+}
+
+const ring = (r, c, color, w) =>
+  `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="${CELL * 0.46}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
+
+function cross(r, c) {
+  const d = CELL * 0.3, x = px(r, c), y = py(r, c);
+  return `<path d="M${x - d},${y - d}L${x + d},${y + d}M${x + d},${y - d}L${x - d},${y + d}" stroke="#d00" stroke-width="4"/>`;
+}
+
+/**
+ * Side-on view of the seesaw: the viewer's end on the left, the opponent's on
+ * the right. Positive torque pushes Orange's end down.
+ */
+function renderSideView() {
+  const left = viewer, right = other(viewer);
+  const ratio = state.torque / (4 * state.tolerance);
+  const t = Math.max(-1, Math.min(1, ratio));
+  const orangeDown = t * MAX_TILT_DEG;                       // degrees, clockwise if orange is right
+  const angle = right === "orange" ? orangeDown : -orangeDown;
+  const cx = 160, cy = 62, half = 130;
+
+  // Torque gauge: shaded "level" band, needle at the current torque.
+  const span = 3 * state.tolerance;
+  const gx = (v) => cx + (Math.max(-span, Math.min(span, v)) / span) * half;
+  const toward = (v) => (right === "orange" ? v : -v);       // screen-right is the right player's side
+  const gy = 128;
+
+  const end = (x, player) =>
+    `<rect x="${x - 14}" y="${cy - 9}" width="28" height="18" rx="3" fill="${COLORS[player]}"/>`;
+  $("sideview").innerHTML = `
+    <line x1="10" y1="${cy + 48}" x2="310" y2="${cy + 48}" stroke="#999"/>
+    <polygon points="${cx},${cy + 4} ${cx - 22},${cy + 48} ${cx + 22},${cy + 48}" fill="#555"/>
+    <g id="beam" style="transform-origin:${cx}px ${cy}px; transform: rotate(${angle}deg)">
+      <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" rx="3" fill="#8a6a3a"/>
+      ${end(cx - half + 14, left)}${end(cx + half - 14, right)}
+    </g>
+    <text x="14" y="18" font-size="13" font-weight="600" fill="${COLORS[left]}">${titleCase(left)} end</text>
+    <text x="306" y="18" font-size="13" font-weight="600" fill="${COLORS[right]}" text-anchor="end">${titleCase(right)} end</text>
+    <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="#cfe8cf"/>
+    <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="#777"/>
+    <line x1="${gx(toward(state.torque))}" y1="${gy - 9}" x2="${gx(toward(state.torque))}" y2="${gy + 9}" stroke="#d00" stroke-width="3"/>`;
+
+  const tiltText = { level: "Level", blue: "Blue end down", orange: "Orange end down" }[state.tilt];
+  $("balance").innerHTML =
+    `<b>${tiltText}</b> · torque ${state.torque.toFixed(1)} (level within ±${state.tolerance.toFixed(1)})`;
+}
+
+function renderStatus() {
+  const who = (p) => `${playerSpan(p)} (${escapeHtml(opponentName(controllerOf(p)))}) ${state.pegs[p]} pegs`;
+  const turn = state.game_over
+    ? `Game over after turn ${state.turn_number}`
+    : `Turn ${state.turn_number}: ${playerSpan(state.current_player)} to move`;
+  $("status").innerHTML = `${turn} · ${who("blue")} · ${who("orange")}`;
+  $("events").innerHTML = state.last_events.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+
+  const banner = $("banner");
+  banner.classList.toggle("hidden", !state.game_over);
+  if (state.game_over) {
+    const result = state.winner === "draw" ? "Draw!" : `${playerSpan(state.winner)} wins!`;
+    banner.innerHTML = `${result}<br><small>${escapeHtml(state.end_reason || "")}</small>`;
+  }
+}
+
+function renderMoveInfo() {
+  const canExtend = nextSquares().size > 0;
+  $("end-move").classList.toggle("hidden", !(completeMove() && canExtend));
+  $("cancel").classList.toggle("hidden", path.length === 0);
+  let text;
+  if (state.game_over) text = "Start a new game to play again.";
+  else if (isComputerTurn())
+    text = $("pause").checked
+      ? "Computer players are paused."
+      : `${opponentName(controllerOf(state.current_player))} is thinking…`;
+  else if (path.length === 0) text = "Click one of your highlighted pieces.";
+  else if (path.length === 1) text = "Click a green dot to move there.";
+  else text = `${path.length - 1} hop${path.length > 2 ? "s" : ""} so far. Click a green dot to keep jumping.`;
+  const caps = knownCaptures().length;
+  if (caps) text += ` Captures ${caps} piece${caps > 1 ? "s" : ""} (red ✕).`;
+  $("move-info").textContent = text;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+}
+
+// ---- wiring ------------------------------------------------------------------
+
+$("board").addEventListener("click", (ev) => {
+  const cell = ev.target.closest("[data-r]");
+  if (cell) onSquareClick(Number(cell.dataset.r), Number(cell.dataset.c));
+});
+$("end-move").addEventListener("click", submitMove);
+$("cancel").addEventListener("click", cancelMove);
+$("new-game").addEventListener("click", newGame);
+$("pause").addEventListener("change", render);
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") cancelMove(); });
+
+fetchState().then(fillSettings);
+</script>
+</body>
+</html>
