@@ -160,11 +160,11 @@ def test_captured_piece_is_removed_mid_chain() -> None:
     board = board_with(
         (4, 6, BLUE, MEDIUM), (4, 7, ORANGE, MEDIUM), (5, 8, ORANGE, LARGE), (3, 8, BLUE, SMALL)
     )
-    # Capture E7 then F8 in one chain.
+    # Capture e7 then f8 in one chain.
     move = path((4, 6), (4, 8), (6, 8))
     assert validate_move(board, BLUE, move) == (Square(4, 7), Square(5, 8))
     # The captured piece has vanished, so it cannot be jumped a second time.
-    with pytest.raises(IllegalMoveError, match="no piece on E7"):
+    with pytest.raises(IllegalMoveError, match="no piece on e7"):
         validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6), (2, 6)))
     # Without the capture the chain would have continued over a still-present piece.
     assert Square(4, 6) not in outcomes(board, (4, 6))

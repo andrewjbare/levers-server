@@ -82,7 +82,7 @@
       <h2>Moves</h2>
       <div id="moves"></div>
       <ul id="events" class="log"></ul>
-      <div class="hint">Squares: files A–I, ranks 1–13 from Blue's end. x = capture,
+      <div class="hint">Squares: files a–i, ranks 1–13 from Blue's end. x = capture,
         B / O = Blue / Orange side tipped down (one letter per peg), # = game over, -- = pass.</div>
     </div>
     <div class="panel">
@@ -152,10 +152,10 @@ const py = (r, c) => BY + toScreen(r, c).y * CELL + CELL / 2;
 
 /**
  * Chess-style square name, matching the engine (leverage/geometry.py): the
- * file letter is the row, the rank is the column. Blue plays White, so A1 is
+ * file letter is the row, the rank is the column. Blue plays White, so a1 is
  * Blue's near-left corner. Peg columns (0 and 14) have no names.
  */
-const FILES = "ABCDEFGHI";
+const FILES = "abcdefghi";
 const squareName = ([r, c]) => FILES[r] + c;
 
 /** Who sits at the bottom: the player to move in hotseat, the human vs a computer, else Blue. */

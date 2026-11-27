@@ -3,8 +3,8 @@
 A move is written as the squares its piece visits, separated by spaces (see
 :func:`leverage.geometry.square_name` for square names)::
 
-    C3 D4                    a single step
-    C11 A9 xA7 C5 A3 A1      a jump chain; "x" marks the landing square of a
+    c3 d4                    a single step
+    c11 a9 xa7 c5 a3 a1      a jump chain; "x" marks the landing square of a
                              hop that captured the piece it jumped over
 
 Suffixes, after another space:
@@ -12,7 +12,7 @@ Suffixes, after another space:
 * ``B`` / ``O`` -- the board tipped down on Blue's / Orange's side: once per
   scoring peg that player removed (``BB`` = two pegs), and once more if the
   side stayed down with no pegs left (which ends the game).
-* ``#`` -- the move ended the game, attached to the last token (``E4 E3#``).
+* ``#`` -- the move ended the game, attached to the last token (``e4 e3#``).
 
 A player who has to pass is recorded as ``--``.
 """
@@ -38,7 +38,7 @@ def move_notation(
     sides_down: Sequence[Player],
     game_over: bool,
 ) -> str:
-    """Write one move, e.g. ``"C11 A9 xA7 C5 B"``.
+    """Write one move, e.g. ``"c11 a9 xa7 c5 B"``.
 
     ``sides_down`` lists, in order, the player whose side was down each time
     the board settled (one entry per peg removed, plus the tipped-out player).
@@ -54,5 +54,5 @@ def move_notation(
     if tipped:
         tokens.append(tipped)
     if game_over:
-        tokens[-1] += GAME_OVER  # attached, as in chess: "E4 E3#"
+        tokens[-1] += GAME_OVER  # attached, as in chess: "e4 e3#"
     return " ".join(tokens)

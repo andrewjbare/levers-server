@@ -107,13 +107,13 @@ Checked after tilt resolution, in this order:
 
 ## Square names and notation
 
-Like chess, with BLUE as White. Seen from BLUE's end, files `A`–`I` run left
-to right (file = row, `A` = row 0) and ranks `1`–`13` run away from BLUE
-(rank = column). Peg columns have no names. `A1` is BLUE's near-left corner,
-`I13` ORANGE's. (`leverage/geometry.py`: `square_name`, `parse_square_name`.)
+Like chess, with BLUE as White. Seen from BLUE's end, files `a`–`i` run left
+to right (file = row, `a` = row 0) and ranks `1`–`13` run away from BLUE
+(rank = column). Peg columns have no names. `a1` is BLUE's near-left corner,
+`i13` ORANGE's. (`leverage/geometry.py`: `square_name`, `parse_square_name`.)
 
-A move lists the squares its piece visits: `C3 D4`, or for a jump chain
-`C11 A9 xA7 C5 A3 A1`, where `x` marks the landing square of a hop that
+A move lists the squares its piece visits: `c3 d4`, or for a jump chain
+`c11 a9 xa7 c5 a3 a1`, where `x` marks the landing square of a hop that
 captured. Then `B` / `O` once per scoring peg Blue / Orange removed (that side
 tipped down), plus once more if that side stayed down with no pegs left, and
 `#` attached to the last token if the game ended. A pass is
@@ -154,7 +154,7 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
   "pegs": {"blue": 9, "orange": 9},
   "captured": {"blue": ["medium", ...], "orange": []},  // sizes of each colour's captured pieces
   "pegs_lost": {"blue": 0, "orange": 0},              // scoring pegs removed so far
-  "history": [{"player": "blue", "notation": "E3 E4"}, ...], // every half-move, see Notation
+  "history": [{"player": "blue", "notation": "e3 e4"}, ...], // every half-move, see Notation
   "torque": 0.0,                       // after tilt resolution
   "tilt": "level",                     // "level" | "blue" | "orange" = side that is down
   "current_player": "blue",

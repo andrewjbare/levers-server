@@ -13,9 +13,9 @@ Rules implemented here:
   own safety zone exactly.
 
 Square names work like chess coordinates, with BLUE in the role of White:
-seen from BLUE's end, files ``A``..``I`` run left to right (``A`` is row 0)
+seen from BLUE's end, files ``a``..``i`` run left to right (``a`` is row 0)
 and ranks ``1``..``13`` run away from BLUE (rank = column). The scoring-peg
-columns have no names. So ``A1`` is the near-left corner for BLUE and ``I13``
+columns have no names. So ``a1`` is the near-left corner for BLUE and ``i13``
 the near-left corner for ORANGE.
 """
 
@@ -38,7 +38,7 @@ class Square(NamedTuple):
         return Square(self.row + d_row, self.col + d_col)
 
     def __str__(self) -> str:
-        """Chess-style name such as ``"C11"``; ``(row,col)`` off the playable area."""
+        """Chess-style name such as ``"c11"``; ``(row,col)`` off the playable area."""
         return square_name(self) if is_playable(self) else f"({self.row},{self.col})"
 
 
@@ -59,7 +59,7 @@ DIRECTIONS: Final[tuple[tuple[int, int], ...]] = tuple(
 """The 8 compass directions as ``(d_row, d_col)``; moves may use any of them."""
 
 
-FILES: Final = "ABCDEFGHI"
+FILES: Final = "abcdefghi"
 """File letters, one per row; ``FILES[row]`` names that row."""
 
 
@@ -72,7 +72,7 @@ def square_name(square: Square) -> str:
 
 def parse_square_name(name: str) -> Square:
     """Inverse of :func:`square_name`, e.g. ``"c11"`` or ``"C11"`` -> ``Square(2, 11)``."""
-    file, rank = name[:1].upper(), name[1:]
+    file, rank = name[:1].lower(), name[1:]
     if not file or file not in FILES or not rank.isdigit():
         raise ValueError(f"not a square name: {name!r}")
     square = Square(FILES.index(file), int(rank))
