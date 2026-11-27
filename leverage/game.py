@@ -64,6 +64,13 @@ class MoveResult:
     is_draw: bool
 
 
+def has_invaded(board: Board, player: Player) -> bool:
+    """Whether every remaining piece of ``player`` stands in the opponent's safety zone."""
+    zone = SAFETY_ZONES[player.opponent]
+    pieces = board.pieces_of(player)
+    return bool(pieces) and all(square in zone for square, _ in pieces)
+
+
 class Game:
     """A game of Leverage in progress.
 
@@ -223,7 +230,7 @@ class Game:
             )
             return None
 
-        if self._has_invaded(mover):
+        if has_invaded(self._board, mover):
             self._end_on_pegs(f"{mover.label} invaded {mover.opponent.label}'s safety zone", events)
             return None
 
@@ -240,12 +247,6 @@ class Game:
         if not self.legal_move_outcomes():
             self._end_on_pegs("Neither player can move", events)
         return passer
-
-    def _has_invaded(self, player: Player) -> bool:
-        """Whether every remaining piece of ``player`` is in the opponent's zone."""
-        zone = SAFETY_ZONES[player.opponent]
-        pieces = self._board.pieces_of(player)
-        return bool(pieces) and all(square in zone for square, _ in pieces)
 
     def _end_on_pegs(self, reason: str, events: list[str]) -> None:
         """End the game in favour of the player with more pegs (draw if equal)."""

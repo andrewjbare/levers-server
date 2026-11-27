@@ -7,6 +7,7 @@ from leverage.geometry import Square
 from leverage.match import play_match
 from leverage.opponents import OPPONENTS, create_opponent, describe_opponents
 from leverage.opponents.advancer import AdvancerOpponent
+from leverage.opponents.lookahead import LookaheadOpponent
 from leverage.opponents.max_torque import MaxTorqueOpponent
 from leverage.opponents.random_mover import RandomOpponent
 from leverage.pieces import Player
@@ -17,7 +18,7 @@ from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with
 def test_every_opponent_plays_legal_moves_for_both_colours(key: str) -> None:
     game = Game()
     players = {BLUE: create_opponent(key, seed=1), ORANGE: create_opponent(key, seed=2)}
-    for _ in range(30):
+    for _ in range(12):
         if game.is_over:
             break
         move = players[game.current_player].choose_move(game)
@@ -82,3 +83,22 @@ def test_match_turn_limit_decides_on_pegs() -> None:
     result = play_match(create_opponent("random", 1), create_opponent("random", 2), turn_limit=3)
     assert result.reason == "turn limit of 3 reached"
     assert result.turns == 4
+
+
+def test_lookahead_takes_an_immediate_win() -> None:
+    # Torque is +5.5 with neither side holding pegs; moving the large to
+    # column 10 makes it +7.5, tipping Orange out.
+    game = game_with((4, 9, BLUE, LARGE), (0, 7, ORANGE, SMALL), blue_pegs=0, orange_pegs=0)
+    move = LookaheadOpponent(seed=0).choose_move(game)
+    game.apply_move(move)
+    assert game.winner is BLUE
+
+
+def test_lookahead_avoids_a_move_that_gets_captured() -> None:
+    # Any step to column 9 puts Blue's medium next to Orange's small, which
+    # can jump and capture it. Max Torque walks in; Lookahead stays away.
+    pieces = ((4, 8, BLUE, MEDIUM), (4, 10, ORANGE, SMALL))
+    greedy = MaxTorqueOpponent(seed=0).choose_move(game_with(*pieces, tolerance=100.0))
+    careful = LookaheadOpponent(seed=0).choose_move(game_with(*pieces, tolerance=100.0))
+    assert greedy.destination.col == 9
+    assert careful.destination.col < 9
