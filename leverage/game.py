@@ -21,7 +21,7 @@ No move may be made once the game is over.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from leverage.balance import TiltResolution, classify_tilt, resolve_tilt
 from leverage.balance import torque as board_torque
@@ -51,6 +51,20 @@ from leverage.pieces import PieceSize, Player
 
 DRAW = "draw"
 """Value of the JSON ``winner`` field when the game is drawn."""
+
+
+class HistoryEntry(NamedTuple):
+    """One half-move in the game record."""
+
+    player: Player
+    notation: str
+    """The move in notation (see :mod:`leverage.notation`), or ``"--"`` for a pass."""
+    torque_before_pegs: float | None
+    """Torque right after the move, before any scoring pegs came off (None for a pass).
+
+    The official torque afterwards is always within the tolerance; this shows
+    how hard the move actually pushed.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +121,8 @@ class Game:
         """Sizes of each player's pieces that have been captured, in order."""
         self.pegs_lost: dict[Player, int] = dict.fromkeys(Player, 0)
         """How many scoring pegs each player has removed so far."""
-        self.history: list[tuple[Player, str]] = []
-        """Every half-move so far as ``(player, notation)``; passes are ``"--"``."""
+        self.history: list[HistoryEntry] = []
+        """Every half-move so far, oldest first; passes are recorded as ``"--"``."""
         self.last_move: LegalMove | None = None
         """The most recent move and what it captured (None before the first move)."""
         self._legal_cache: list[LegalMove] | None = None
@@ -194,6 +208,7 @@ class Game:
         events = [f"{mover.label} moved {moved_piece.size.value} {move}"]
         events += [f"{mover.label} captured {c.piece.describe()} at {c.square}" for c in captures]
 
+        torque_before_pegs = self.torque()
         resolution = resolve_tilt(self._board, self.config)
         events += self._peg_events(resolution)
         for capture in captures:
@@ -208,10 +223,10 @@ class Game:
         if resolution.tipped_out is not None:
             sides_down.append(resolution.tipped_out)  # down with no peg left to remove
         notation = move_notation(move, captured_squares, sides_down, self.is_over)
-        self.history.append((mover, notation))
+        self.history.append(HistoryEntry(mover, notation, torque_before_pegs))
         self.last_move = LegalMove(move, tuple(captured_squares))
         if passed is not None:
-            self.history.append((passed, PASS))
+            self.history.append(HistoryEntry(passed, PASS, None))
         return MoveResult(
             move=move,
             player=mover,
@@ -330,7 +345,12 @@ class Game:
             },
             "pegs_lost": {player.value: count for player, count in self.pegs_lost.items()},
             "history": [
-                {"player": player.value, "notation": notation} for player, notation in self.history
+                {
+                    "player": entry.player.value,
+                    "notation": entry.notation,
+                    "torque_before_pegs": entry.torque_before_pegs,
+                }
+                for entry in self.history
             ],
             "last_move": self.last_move.to_dict() if self.last_move else None,
             "torque": current_torque,

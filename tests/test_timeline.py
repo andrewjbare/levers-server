@@ -17,7 +17,7 @@ def test_play_undo_and_replay() -> None:
     assert timeline.history_lengths() == [0, 1, 2]
 
     after_one = timeline.position(1)
-    assert [notation for _, notation in after_one.history] == ["e3 e4"]
+    assert [entry.notation for entry in after_one.history] == ["e3 e4"]
     assert after_one.board.piece_at(Square(4, 4)) is not None
 
     timeline.undo()

@@ -129,6 +129,9 @@ def test_move_that_tilts_board_costs_a_peg() -> None:
     assert game.board.pegs(BLUE) == 8
     assert game.to_dict()["tilt"] == "level"
     assert game.to_dict()["pegs_lost"] == {"blue": 1, "orange": 0}
+    # The move pushed the board to -8.5; one Blue peg (+6.5) settled it at -2.
+    assert game.history[-1].torque_before_pegs == -8.5
+    assert game.torque() == -2
     assert "Blue's side is down: Blue removes a peg (8 left)" in result.events
 
 

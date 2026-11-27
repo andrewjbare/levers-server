@@ -163,7 +163,9 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
   "pegs": {"blue": 9, "orange": 9},
   "captured": {"blue": ["medium", ...], "orange": []},  // sizes of each colour's captured pieces
   "pegs_lost": {"blue": 0, "orange": 0},              // scoring pegs removed so far
-  "history": [{"player": "blue", "notation": "e3 e4"}, ...], // every half-move, see Notation
+  "history": [{"player": "blue", "notation": "e3 e4", "torque_before_pegs": 1.0}, ...],
+                                      // every half-move (see Notation); torque_before_pegs is
+                                      // the torque right after it, before pegs came off (null for a pass)
   "last_move": {"path": [[r, c], ...], "captures": [[r, c], ...]},  // null before the first move
   "torque": 0.0,                       // after tilt resolution
   "tilt": "level",                     // "level" | "blue" | "orange" = side that is down

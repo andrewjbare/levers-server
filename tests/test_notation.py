@@ -45,9 +45,10 @@ def test_game_records_each_half_move() -> None:
     )
     game.apply_move(path((4, 6), (4, 8)))
     game.apply_move(path((8, 8), (8, 9)))
-    assert game.to_dict()["history"] == [
-        {"player": "blue", "notation": "e6 xe8"},
-        {"player": "orange", "notation": "i8 i9"},
+    history = game.to_dict()["history"]
+    assert [(h["player"], h["notation"]) for h in history] == [
+        ("blue", "e6 xe8"),
+        ("orange", "i8 i9"),
     ]
 
 
@@ -55,4 +56,4 @@ def test_tilt_and_game_end_in_notation() -> None:
     # Blue's large steps outward, tipping Blue down with no pegs left.
     game = game_with((4, 3, BLUE, LARGE), (8, 7, ORANGE, SMALL), blue_pegs=0, orange_pegs=0)
     game.apply_move(path((4, 3), (4, 2)))
-    assert game.history[-1] == (BLUE, "e3 e2 B#")
+    assert game.history[-1][:2] == (BLUE, "e3 e2 B#")

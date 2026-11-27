@@ -11,24 +11,45 @@
     --bg: #131518; --panel: #1d2024; --line: #393e46; --ink: #e8e3d6; --muted: #9a9fa8;
     --blue: #4f8ff0; --orange: #f39a3c; --error: #ff6b6b; --field: #262a30;
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --display: "Big Caslon", "Bodoni 72", Didot, "Hoefler Text", var(--serif);  /* title and headings */
   }
   * { box-sizing: border-box; border-radius: 0; }
   body { font-family: var(--serif); margin: 0; padding: 12px; background: var(--bg); color: var(--ink);
          font-variant-numeric: tabular-nums; }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; }
-  h1 { margin: 0; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.02em; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 10px;
+           max-width: 1280px; margin-inline: auto; }
+  h1 { margin: 0; font-family: var(--display); font-size: 2rem; font-weight: 500; letter-spacing: 0.06em; }
   #status { font-size: 1rem; }
+  #mini-balance { display: none; }
 
   /* Board on the left, panels on the right; stacked on narrow screens. */
-  .layout { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
-            align-items: start; max-width: 1200px; margin: 0 auto; }
-  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+            align-items: start; max-width: 1280px; margin: 0 auto; }
+
+  /* Desktop: everything fits in the window. The side column is as tall as the
+     board and only the move list scrolls, so the seesaw is always in view. */
+  @media (min-width: 901px) {
+    .side { height: calc(100vh - 80px); }
+    .moves-panel { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+    #moves { flex: 1 1 auto; min-height: 0; max-height: none; }
+  }
+
+  /* Phones: one column, and a slim bar that stays at the top with whose turn
+     it is, the pegs, and a small balance gauge. */
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    header { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: -12px -12px 10px;
+             padding: 8px 12px; border-bottom: 1px solid var(--line); gap: 2px 10px; }
+    h1 { font-size: 1.35rem; }
+    #status .detail { display: none; }
+    #mini-balance { display: block; flex: 1 1 140px; max-width: 220px; height: 22px; }
+  }
 
   /* The board fills its column's width, but never grows taller than the window
      (it then stays centred in the column). On phones it may scroll. */
   #board { display: block; width: 100%; height: auto; max-height: calc(100vh - 70px);
            user-select: none; }
-  @media (max-width: 760px) { #board { max-height: none; } }
+  @media (max-width: 900px) { #board { max-height: none; } }
   #board-wrap { position: relative; min-width: 0; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #fx .ripple { transform-box: fill-box; transform-origin: center; }
@@ -36,11 +57,22 @@
   @keyframes flip-in { from { opacity: 0.2; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 
   .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .side > .panel { flex: 0 0 auto; }
   .panel { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; }
-  .panel h2 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 600; }
+  .panel h2, .panel summary { margin: 0 0 6px; font-family: var(--display); font-size: 1.1rem;
+                              font-weight: 500; letter-spacing: 0.05em; font-variant: small-caps; }
+  .panel summary { cursor: pointer; }
+  details.panel:not([open]) summary { margin-bottom: 0; }
   .blue { color: var(--blue); font-weight: 600; }
   .orange { color: var(--orange); font-weight: 600; }
-  .banner { padding: 12px; background: var(--panel); border: 1px solid var(--ink); font-size: 1.15rem; text-align: center; }
+  /* End of game: the board dims and the result appears over it. */
+  #end-screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+                justify-content: center; gap: 10px; text-align: center; padding: 20px;
+                background: rgba(10, 11, 13, 0.74); animation: fade-in 0.5s ease both; }
+  #end-screen .result { font-family: var(--display); font-size: 2.6rem; letter-spacing: 0.04em; }
+  #end-screen .reason { color: var(--muted); max-width: 26em; }
+  #end-screen .actions { display: flex; gap: 10px; margin-top: 6px; }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
   .error { color: var(--error); min-height: 1.2em; }
   .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
   .hidden { display: none; }
@@ -52,9 +84,12 @@
   ul.log { margin: 4px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
   /* Move record: "1.  blue-move  orange-move" per line, like a chess score sheet. */
   #moves { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px 10px; max-height: 220px;
-           overflow-y: auto; font-size: 0.9rem; }
+           overflow-y: auto; font-size: 0.9rem; align-content: start; }
   #moves .num { color: var(--muted); text-align: right; }
   #moves .result { grid-column: 1 / -1; font-weight: 600; }
+  /* Torque before pegs came off: an aside to the move, not part of the record. */
+  #moves .raw-torque { margin-left: 0.6em; font-size: 0.78em; color: var(--muted); opacity: 0.85;
+                       font-style: italic; text-decoration: none; display: inline-block; }
   #moves .ply { cursor: pointer; }
   #moves .ply:hover { text-decoration: underline; }
   #moves .future { color: var(--muted); opacity: 0.5; }        /* after the position being viewed */
@@ -65,7 +100,7 @@
   .viewing { color: var(--orange); }
   #sideview { width: 100%; height: auto; display: block; }
   /* The seesaw swings to its new angle with a slight overshoot. */
-  #beam, #needle { transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.64, 1); }
+  #beam, #needle, #mini-needle { transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.64, 1); }
   .settings-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
   .settings-row > label:first-child { min-width: 6.5em; }
   .clickable { cursor: pointer; }
@@ -78,6 +113,7 @@
 <header>
   <h1>Leverage</h1>
   <div id="status"></div>
+  <svg id="mini-balance" viewBox="0 0 220 22" aria-label="Balance"></svg>
 </header>
 
 <div class="layout">
@@ -86,10 +122,17 @@
     <!-- Short-lived effects (ripples, pieces about to vanish) sit in their own layer
          so redrawing the board never cuts them off. -->
     <svg id="fx" aria-hidden="true"></svg>
+    <div id="end-screen" class="hidden">
+      <div class="result" id="end-result"></div>
+      <div class="reason" id="end-reason"></div>
+      <div class="actions">
+        <button id="play-again">Play again</button>
+        <button id="review">Review game</button>
+      </div>
+    </div>
   </div>
 
   <div class="side">
-    <div id="banner" class="banner hidden"></div>
     <div class="panel">
       <h2>Balance</h2>
       <svg id="sideview" viewBox="0 20 320 125" aria-label="Side view of the seesaw"></svg>
@@ -103,7 +146,7 @@
       </div>
       <div id="error" class="error"></div>
     </div>
-    <div class="panel">
+    <div class="panel moves-panel">
       <h2>Moves</h2>
       <div class="history-row">
         <button id="undo" title="Take back the last move">Undo</button>
@@ -111,14 +154,21 @@
         <button id="prev" title="Back one move (←)">◀</button>
         <button id="next" title="Forward one move (→)">▶</button>
         <button id="last" title="Back to the live game (End)">⏭</button>
+        <button id="play" title="Replay the game move by move">Play</button>
+        <select id="speed" title="Replay speed">
+          <option value="0.5">½×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
       </div>
       <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub through the game">
       <div id="view-info" class="hint"></div>
       <div id="moves"></div>
       <ul id="events" class="log"></ul>
     </div>
-    <div class="panel">
-      <h2>Settings</h2>
+    <details class="panel" open>
+      <summary>Settings</summary>
       <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
       <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
       <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.25" style="width:6em"></div>
@@ -130,7 +180,7 @@
         <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
       </div>
       <label><input id="pause" type="checkbox"> Pause computer players</label>
-    </div>
+    </details>
   </div>
 </div>
 
@@ -156,7 +206,7 @@ const THEME = {
   holeLine: "#55493a",
   pegRow: "#2f2821",      // the scoring-peg rows
   holeDot: "#7b6c57",
-  label: "#a3967f",       // file letters and rank numbers
+  label: "#c4b79e",       // file letters and rank numbers
   outline: "#0c0d0f",     // edge of every piece
   pegOutline: "#3c3c3c",
   selectable: "#4cc46e",  // ring on pieces you can move
@@ -239,6 +289,7 @@ async function api(method, url, body) {
  */
 async function load(method, url, body, { submitted = false } = {}) {
   const before = live;
+  let ok = true;
   try {
     state = live = await api(method, url, body);
     viewPly = null;
@@ -248,11 +299,13 @@ async function load(method, url, body, { submitted = false } = {}) {
     $("error").textContent = "";
   } catch (err) {
     $("error").textContent = err.message;
+    ok = false;
   }
   render();
-  if (before && live.plies === before.plies + 1 && live.last_move) {
+  if (ok && before && live.plies === before.plies + 1 && live.last_move) {
     playMoveEffects(before, live, { slide: !submitted });
   }
+  return ok;
 }
 
 const fetchState = () => load("GET", "/api/state");
@@ -265,6 +318,8 @@ async function newGame() {
   const num = Number(raw);
   if (raw !== "") body.tolerance = Number.isFinite(num) ? num : raw;  // server reports bad text
   clearTimeout(computerTimer);
+  stopReplay();
+  endScreenDismissed = false;
   await load("POST", "/api/new", body);
   fillSettings();
 }
@@ -283,7 +338,14 @@ function scheduleComputerMove() {
   const delay = Math.max(0, Number($("delay").value) || 0) + animationLeft;
   computerTimer = setTimeout(async () => {
     computerBusy = true;
-    await load("POST", "/api/computer-move");
+    const ok = await load("POST", "/api/computer-move");
+    if (!ok) {
+      // Our view was out of date (say the game was reset elsewhere): catch up
+      // with the server and pause briefly rather than retrying in a tight loop.
+      await new Promise((done) => setTimeout(done, 500));
+      await load("GET", "/api/state");
+      fillSettings();
+    }
     computerBusy = false;
     scheduleComputerMove();
   }, delay);
@@ -539,6 +601,7 @@ function renderBoard() {
   svg.innerHTML = `
     <rect x="${BX - 4}" y="${BY - 4}" width="${boardW + 8}" height="${boardH + 8}" fill="${THEME.frame}"/>
     ${cells}
+    ${fulcrumLine(boardW)}
     <!-- Pieces and marks ignore the pointer so a click anywhere on a square reaches it. -->
     <g pointer-events="none">${ghostTrail()}${tokens}${marks}</g>
     ${coordinateLabels(boardH)}
@@ -574,15 +637,30 @@ function ghostTrail() {
 }
 
 /**
+ * Where the board balances: a dashed line across it between the two middle
+ * ranks, with a small pointer on each side.
+ */
+function fulcrumLine(boardW) {
+  const below = Math.floor(state.fulcrum_col), above = Math.ceil(state.fulcrum_col);
+  const y = (py(0, below) + py(0, above)) / 2;
+  const x0 = BX - 4, x1 = BX + boardW + 4, s = 6;
+  return `<g pointer-events="none" fill="${THEME.fulcrum}" stroke="${THEME.fulcrum}">
+    <line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke-width="2" stroke-dasharray="8 6" opacity="0.75"/>
+    <polygon points="${x0 - s},${y - s} ${x0},${y} ${x0 - s},${y + s}" stroke="none"/>
+    <polygon points="${x1 + s},${y - s} ${x1},${y} ${x1 + s},${y + s}" stroke="none"/>
+  </g>`;
+}
+
+/**
  * File letters below the board and rank numbers to its left. They are placed
  * with the same mapping as the holes, so they follow the board when it flips.
  */
 function coordinateLabels(boardH) {
   const label = (x, y, text) =>
-    `<text x="${x}" y="${y}" font-size="14" fill="${THEME.label}" text-anchor="middle">${text}</text>`;
+    `<text x="${x}" y="${y}" font-size="17" font-weight="600" fill="${THEME.label}" text-anchor="middle">${text}</text>`;
   let out = "";
-  for (let r = 0; r < state.rows; r++) out += label(px(r, 1), BY + boardH + 18, FILES[r]);
-  for (let c = 1; c < state.cols - 1; c++) out += label(PAD + GUTTER / 2, py(0, c) + 5, c);
+  for (let r = 0; r < state.rows; r++) out += label(px(r, 1), BY + boardH + 22, FILES[r]);
+  for (let c = 1; c < state.cols - 1; c++) out += label(PAD + GUTTER / 2, py(0, c) + 6, c);
   return out;
 }
 
@@ -665,8 +743,19 @@ function renderSideView() {
       <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="${THEME.gaugeLine}"/>
       <line id="needle" x1="${cx}" y1="${gy - 9}" x2="${cx}" y2="${gy + 9}" stroke="${THEME.needle}" stroke-width="3"
         style="transform: translateX(${needleFor(shownTorque)}px)"/>`;
+    // The phone bar's small gauge: the viewer's end on the left, as above.
+    const mini = (v) => 110 + (Math.max(-span, Math.min(span, v)) / span) * 96;
+    $("mini-balance").innerHTML = `
+      <rect x="0" y="5" width="10" height="12" fill="${COLORS[left]}"/>
+      <rect x="210" y="5" width="10" height="12" fill="${COLORS[right]}"/>
+      <rect x="${mini(-state.tolerance)}" y="6" width="${mini(state.tolerance) - mini(-state.tolerance)}" height="10" fill="${THEME.levelBand}"/>
+      <line x1="14" y1="11" x2="206" y2="11" stroke="${THEME.gaugeLine}"/>
+      <line id="mini-needle" x1="110" y1="3" x2="110" y2="19" stroke="${THEME.needle}" stroke-width="3"
+        style="transform: translateX(${(mini(toward(shownTorque)) - 110)}px)"/>`;
     $("beam").getBoundingClientRect();  // commit the old tilt so the change below animates
   }
+  const miniShift = (Math.max(-span, Math.min(span, toward(state.torque))) / span) * 96;
+  $("mini-needle").style.transform = `translateX(${miniShift}px)`;
   $("beam").style.transform = `rotate(${angleFor(state.torque)}deg)`;
   $("needle").style.transform = `translateX(${needleFor(state.torque)}px)`;
   shownTorque = state.torque;
@@ -681,16 +770,25 @@ function renderStatus() {
   const turn = state.game_over
     ? `Game over after turn ${state.turn_number}`
     : `Turn ${state.turn_number}: ${playerSpan(state.current_player)} to move`;
-  $("status").innerHTML = `${turn} · ${who("blue")} · ${who("orange")}`;
+  $("status").innerHTML = `${turn}<span class="detail"> · ${who("blue")} · ${who("orange")}</span>`;
   renderMoves();
   $("events").innerHTML = state.last_events.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+  renderEndScreen();
+}
 
-  const banner = $("banner");
-  banner.classList.toggle("hidden", !state.game_over);
-  if (state.game_over) {
-    const result = state.winner === "draw" ? "Draw!" : `${playerSpan(state.winner)} wins!`;
-    banner.innerHTML = `${result}<br><small>${escapeHtml(state.end_reason || "")}</small>`;
+let endScreenDismissed = false;  // "Review game" hides it until the next game
+
+/** Dim the board and show the result once the live game is over. */
+function renderEndScreen() {
+  const screen = $("end-screen");
+  const show = live.game_over && viewPly === null && !endScreenDismissed;
+  if (show && screen.classList.contains("hidden")) {
+    // Let the final move's animation play out before the board dims.
+    screen.style.animationDelay = `${Math.max(0, effectsUntil - performance.now())}ms`;
+    $("end-result").innerHTML = live.winner === "draw" ? "Draw" : `${playerSpan(live.winner)} wins`;
+    $("end-reason").textContent = live.end_reason || "";
   }
+  screen.classList.toggle("hidden", !show);
 }
 
 /** Numbered move record: each line holds Blue's move then Orange's, as in chess. */
@@ -702,15 +800,15 @@ function renderStatus() {
 function renderMoves() {
   const shownCount = state.history.length;  // half-moves made before the position on screen
   const lines = [];
-  live.history.forEach(({ player, notation }, index) => {
+  live.history.forEach(({ player, notation, torque_before_pegs }, index) => {
     const last = lines[lines.length - 1];
     if (!last || player === "blue" || last.orange !== undefined) lines.push({ blue: undefined, orange: undefined });
-    lines[lines.length - 1][player] = { notation, index };
+    lines[lines.length - 1][player] = { notation, torque: torque_before_pegs, index };
   });
   const cell = (entry) => {
     if (entry === undefined) return "<span>…</span>";
     const cls = ["ply", entry.index >= shownCount ? "future" : "", entry.index === shownCount - 1 ? "shown" : ""];
-    return `<span class="${cls.join(" ")}" data-ply="${plyOfEntry(entry.index)}">${escapeHtml(entry.notation)}</span>`;
+    return `<span class="${cls.join(" ")}" data-ply="${plyOfEntry(entry.index)}">${escapeHtml(entry.notation)}${rawTorque(entry.torque)}</span>`;
   };
   let html = lines
     .map((l, i) => `<span class="num">${i + 1}.</span>${cell(l.blue)}${l.orange === undefined && i === lines.length - 1 ? "<span></span>" : cell(l.orange)}`)
@@ -724,6 +822,16 @@ function renderMoves() {
   const marked = box.querySelector(".shown");
   if (marked) marked.scrollIntoView({ block: "nearest" });
   else if (viewPly === null) box.scrollTop = box.scrollHeight;
+}
+
+/**
+ * The torque a move produced before any scoring pegs came off, as a small grey
+ * signed number after the move (+ pushes Orange's end down). Passes have none.
+ */
+function rawTorque(torque) {
+  if (torque === null || torque === undefined) return "";
+  const text = `${torque > 0 ? "+" : torque < 0 ? "−" : ""}${Math.abs(torque).toFixed(1)}`;
+  return `<span class="raw-torque" title="Torque right after this move, before scoring pegs came off (+ pushes Orange's end down)">${text}</span>`;
 }
 
 /** The position (number of moves played) right after half-move `index` of the record. */
@@ -760,8 +868,47 @@ const shownPly = () => (viewPly === null ? live.plies : viewPly);
 
 function undo() {
   clearTimeout(computerTimer);
+  stopReplay();
   load("POST", "/api/undo");
 }
+
+// ---- replay: step forward with animation, or play the game back -------------
+
+let replaying = false;
+
+/** Step one move forward, sliding the piece and showing its effects. */
+async function stepForward() {
+  const before = state, ply = shownPly() + 1;
+  if (ply > live.plies) return;
+  await viewPosition(ply);
+  if (shownPly() === ply && state.last_move) playMoveEffects(before, state, { slide: true });
+}
+
+/** Play the game back from here (or from the start, if at the end) at the chosen speed. */
+async function startReplay() {
+  replaying = true;
+  renderHistoryControls();
+  if (shownPly() === live.plies) await viewPosition(0);
+  while (replaying && shownPly() < live.plies) {
+    const speed = Number($("speed").value) || 1;
+    await new Promise((done) => setTimeout(done, 900 / speed));
+    if (!replaying) break;
+    await stepForward();
+  }
+  stopReplay();
+}
+
+function stopReplay() {
+  if (!replaying) return;
+  replaying = false;
+  renderHistoryControls();
+}
+
+/** Any manual navigation stops an automatic replay first. */
+const navigate = (ply) => {
+  stopReplay();
+  return ply === shownPly() + 1 ? stepForward() : viewPosition(ply);
+};
 
 function renderHistoryControls() {
   const ply = shownPly(), total = live.plies;
@@ -770,6 +917,8 @@ function renderHistoryControls() {
   $("undo").disabled = total === 0;
   $("first").disabled = $("prev").disabled = ply === 0;
   $("next").disabled = $("last").disabled = ply === total;
+  $("play").textContent = replaying ? "Pause" : "Play";
+  $("play").disabled = total === 0;
   $("view-info").innerHTML = viewPly === null
     ? `Live game · ${total} move${total === 1 ? "" : "s"} played`
     : `<span class="viewing">Looking back: after move ${ply} of ${total}.</span> Press ⏭ or End to return.`;
@@ -809,14 +958,20 @@ $("cancel").addEventListener("click", cancelMove);
 $("new-game").addEventListener("click", newGame);
 $("pause").addEventListener("change", render);
 $("undo").addEventListener("click", undo);
-$("first").addEventListener("click", () => viewPosition(0));
-$("prev").addEventListener("click", () => viewPosition(shownPly() - 1));
-$("next").addEventListener("click", () => viewPosition(shownPly() + 1));
-$("last").addEventListener("click", () => viewPosition(live.plies));
-$("scrub").addEventListener("input", (ev) => viewPosition(Number(ev.target.value)));
+$("first").addEventListener("click", () => navigate(0));
+$("prev").addEventListener("click", () => navigate(shownPly() - 1));
+$("next").addEventListener("click", () => navigate(shownPly() + 1));
+$("last").addEventListener("click", () => navigate(live.plies));
+$("play").addEventListener("click", () => (replaying ? stopReplay() : startReplay()));
+$("scrub").addEventListener("input", (ev) => navigate(Number(ev.target.value)));
 $("moves").addEventListener("click", (ev) => {
   const entry = ev.target.closest("[data-ply]");
-  if (entry) viewPosition(Number(entry.dataset.ply));
+  if (entry) navigate(Number(entry.dataset.ply));
+});
+$("play-again").addEventListener("click", newGame);
+$("review").addEventListener("click", () => {
+  endScreenDismissed = true;
+  render();
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") return cancelMove();
@@ -825,7 +980,7 @@ document.addEventListener("keydown", (ev) => {
   const step = { ArrowLeft: shownPly() - 1, ArrowRight: shownPly() + 1, Home: 0, End: live.plies }[ev.key];
   if (step !== undefined) {
     ev.preventDefault();
-    viewPosition(step);
+    navigate(step);
   }
 });
 
