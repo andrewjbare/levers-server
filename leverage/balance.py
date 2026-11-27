@@ -2,7 +2,7 @@
 
 Rules implemented here:
 
-* ``torque = sum(weight * (col - 7))`` over every piece and peg on the board.
+* ``torque = sum(weight * (col - 6.5))`` over every piece and peg on the board.
 * The board is level while ``|torque| <= tolerance``; otherwise the side with
   the larger torque is down (negative torque = BLUE's side down).
 * After every move, while the board tilts toward a player, that player removes

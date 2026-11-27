@@ -287,6 +287,7 @@ class Game:
             },
             "weights": self.config.weights_dict(),
             "tolerance": self.config.tolerance,
+            "min_tolerance": self.config.min_tolerance,
             "pieces": [
                 {
                     "id": piece.id,

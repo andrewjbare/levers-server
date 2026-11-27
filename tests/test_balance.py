@@ -9,8 +9,8 @@ DEFAULT = GameConfig()
 
 def test_torque_sums_weight_times_lever_arm() -> None:
     board = board_with((0, 1, BLUE, LARGE), (0, 10, ORANGE, MEDIUM), blue_pegs=3, orange_pegs=1)
-    # large 2.0 * -6, medium 1.5 * +3, pegs 1.0 * (3 * -7 + 1 * 7)
-    assert torque(board, DEFAULT) == -12 + 4.5 - 14
+    # large 2.0 * -5.5, medium 1.5 * +3.5, pegs 1.0 * (3 * -6.5 + 1 * 6.5)
+    assert torque(board, DEFAULT) == -11 + 5.25 - 13
 
 
 def test_classify_tilt_uses_inclusive_tolerance() -> None:
@@ -29,20 +29,20 @@ def test_level_board_loses_no_pegs() -> None:
 
 
 def test_low_side_removes_pegs_one_at_a_time_until_level() -> None:
-    # Blue pieces add -30 torque; each Blue peg removed adds +7.
+    # Blue pieces add -27 torque; each Blue peg removed adds +6.5.
     board = board_with((0, 1, BLUE, LARGE), (1, 1, BLUE, LARGE), (2, 4, BLUE, LARGE))
-    assert torque(board, DEFAULT) == -30
+    assert torque(board, DEFAULT) == -27
     resolution = resolve_tilt(board, DEFAULT)
     assert resolution.pegs_removed == (BLUE,) * 4
     assert resolution.tipped_out is None
     assert board.pegs(BLUE) == 5
-    assert torque(board, DEFAULT) == -2
+    assert torque(board, DEFAULT) == -1
     assert tilt(board, DEFAULT) is Tilt.LEVEL
 
 
 def test_default_tolerance_never_overshoots() -> None:
     # Pile ever more weight on Blue's side: only Blue pays, and the board
-    # settles on Blue's side of level (one peg is worth exactly the tolerance).
+    # settles on Blue's side of level (one peg is worth less than the tolerance).
     blue_squares = [(row, col) for col in range(1, 7) for row in range(9)]
     for count in range(1, 20):
         board = board_with(*[(row, col, BLUE, LARGE) for row, col in blue_squares[:count]])
@@ -53,10 +53,10 @@ def test_default_tolerance_never_overshoots() -> None:
 
 
 def test_custom_tolerance_changes_sensitivity() -> None:
-    board = board_with((0, 1, BLUE, LARGE))  # torque -12
-    assert tilt(board, GameConfig(tolerance=12.0)) is Tilt.LEVEL
-    assert tilt(board, GameConfig(tolerance=11.9)) is Tilt.BLUE
-    resolution = resolve_tilt(board.copy(), GameConfig(tolerance=12.0))
+    board = board_with((0, 1, BLUE, LARGE))  # torque -11
+    assert tilt(board, GameConfig(tolerance=11.0)) is Tilt.LEVEL
+    assert tilt(board, GameConfig(tolerance=10.9)) is Tilt.BLUE
+    resolution = resolve_tilt(board.copy(), GameConfig(tolerance=11.0))
     assert resolution.pegs_removed == ()
 
 

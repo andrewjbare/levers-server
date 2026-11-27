@@ -7,10 +7,12 @@ marked **[assumption]**.
 
 ## Board geometry
 
-- 9 rows (`row` 0..8, top to bottom) × 15 columns (`col` 0..14, left to right).
-- Column 0 is BLUE's scoring-peg row, column 14 is ORANGE's. Pieces may never
-  enter (or land in) a peg column. Playable columns are 1..13.
-- The fulcrum is under column 7. A square's **lever arm** is `col - 7`
+- 9 rows (`row` 0..8, top to bottom) × 14 columns (`col` 0..13, left to right).
+- Column 0 is BLUE's scoring-peg row, column 13 is ORANGE's. Pieces may never
+  enter (or land in) a peg column. Playable columns are 1..12: the board is
+  12 ranks long.
+- The fulcrum is halfway along, between columns 6 and 7 (position 6.5). A
+  square's **lever arm** is `col - 6.5`
   (negative = BLUE's side, positive = ORANGE's side).
 - BLUE owns the left half and starts on the left; ORANGE owns the right half.
 
@@ -28,7 +30,7 @@ row 6: (6,2) (6,3)
 row 7: (7,3)
 ```
 
-ORANGE's safety zone is the mirror image: `(row, 14 - col)`.
+ORANGE's safety zone is the mirror image: `(row, 13 - col)`.
 
 ### Starting position (BLUE; ORANGE is mirrored)
 
@@ -77,13 +79,13 @@ Each object has a weight (configurable, defaults below):
 | large  | 2.0 |
 | scoring peg | 1.0 |
 
-`torque = Σ weight × (col − 7)` over every piece and peg on the board.
+`torque = Σ weight × (col − 6.5)` over every piece and peg on the board.
 
 - `|torque| <= tolerance` → board is **level**.
 - `torque < −tolerance` → BLUE's side is down. `torque > tolerance` → ORANGE's.
 - `tolerance` is the board's imbalance sensitivity (lower = more sensitive).
   Default = 7.0 (a fixed default, independent of peg weight).
-  The minimum is half the torque of one peg (`peg_weight × 7 / 2` = 3.5), so
+  The minimum is half the torque of one peg (`peg_weight × 6.5 / 2` = 3.25), so
   a peg removal can never swing the board past level onto the other side.
   The tolerance is chosen when a new game starts (settings panel in the UI)
   and stays fixed for that game.
@@ -108,9 +110,9 @@ Checked after tilt resolution, in this order:
 ## Square names and notation
 
 Like chess, with BLUE as White. Seen from BLUE's end, files `a`–`i` run left
-to right (file = row, `a` = row 0) and ranks `1`–`13` run away from BLUE
+to right (file = row, `a` = row 0) and ranks `1`–`12` run away from BLUE
 (rank = column). Peg columns have no names. `a1` is BLUE's near-left corner,
-`i13` ORANGE's. (`leverage/geometry.py`: `square_name`, `parse_square_name`.)
+`i12` ORANGE's. (`leverage/geometry.py`: `square_name`, `parse_square_name`.)
 
 A move lists the squares its piece visits: `c3 d4`, or for a jump chain
 `c11 a9 xa7 c5 a3 a1`, where `x` marks the landing square of a hop that
@@ -145,11 +147,12 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
 
 ```jsonc
 {
-  "rows": 9, "cols": 15, "fulcrum_col": 7,
+  "rows": 9, "cols": 14, "fulcrum_col": 6.5,
   "peg_cols": {"blue": 0, "orange": 14},
   "safety_zones": {"blue": [[r, c], ...], "orange": [[r, c], ...]},
   "weights": {"small": 1.0, "medium": 1.5, "large": 2.0, "peg": 1.0},
   "tolerance": 7.0,
+  "min_tolerance": 3.25,
   "pieces": [{"id": 0, "player": "blue", "size": "large", "row": 3, "col": 1}, ...],
   "pegs": {"blue": 9, "orange": 9},
   "captured": {"blue": ["medium", ...], "orange": []},  // sizes of each colour's captured pieces
@@ -198,7 +201,7 @@ Standard library only (`http.server`), one game in memory.
 | GET  | `/api/state` | — | snapshot |
 | POST | `/api/move` | `{"path": [[r, c], ...]}` | snapshot, or 400 `{"error": "..."}` |
 | POST | `/api/computer-move` | — | snapshot after the computer controlling the current colour moves; 400 if a human is to move or the game is over |
-| POST | `/api/new` | optional `{"tolerance": float, "blue": ctrl, "orange": ctrl}` | snapshot of a fresh game (400 if tolerance < 3.5 or not a number); omitted → default |
+| POST | `/api/new` | optional `{"tolerance": float, "blue": ctrl, "orange": ctrl}` | snapshot of a fresh game (400 if tolerance < 3.25 or not a number); omitted → default |
 
 `ctrl` is `"human"` (default) or an opponent key. `/api/move` returns 400
 while a computer controls the side to move. Web snapshots add

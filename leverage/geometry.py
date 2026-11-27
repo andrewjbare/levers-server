@@ -2,20 +2,22 @@
 
 Rules implemented here:
 
-* The board has 9 rows (0..8, top to bottom) and 15 columns (0..14).
-* Column 0 holds BLUE's scoring pegs and column 14 ORANGE's. Pieces may never
-  enter a peg column, so only columns 1..13 are playable.
-* The fulcrum sits under column 7; a square's lever arm is ``col - 7``
-  (negative on BLUE's side, positive on ORANGE's).
+* The board has 9 rows (0..8, top to bottom) and 14 columns (0..13).
+* Column 0 holds BLUE's scoring pegs and column 13 ORANGE's. Pieces may never
+  enter a peg column, so only columns 1..12 are playable: the board is 12
+  ranks long.
+* The fulcrum sits halfway along, between columns 6 and 7 (position 6.5); a
+  square's lever arm is ``col - 6.5`` (negative on BLUE's side, positive on
+  ORANGE's). No square sits exactly over the fulcrum.
 * Each player has a 15-square safety zone on their own side. ORANGE's zone is
-  the mirror image of BLUE's (``col -> 14 - col``).
+  the mirror image of BLUE's (``col -> 13 - col``).
 * Each player starts with 3 large, 5 medium and 7 small pieces, filling their
   own safety zone exactly.
 
 Square names work like chess coordinates, with BLUE in the role of White:
 seen from BLUE's end, files ``a``..``i`` run left to right (``a`` is row 0)
-and ranks ``1``..``13`` run away from BLUE (rank = column). The scoring-peg
-columns have no names. So ``a1`` is the near-left corner for BLUE and ``i13``
+and ranks ``1``..``12`` run away from BLUE (rank = column). The scoring-peg
+columns have no names. So ``a1`` is the near-left corner for BLUE and ``i12``
 the near-left corner for ORANGE.
 """
 
@@ -43,9 +45,10 @@ class Square(NamedTuple):
 
 
 ROWS: Final = 9
-COLS: Final = 15
-FULCRUM_COL: Final = 7
+COLS: Final = 14
 LAST_COL: Final = COLS - 1
+FULCRUM_COL: Final = LAST_COL / 2
+"""Position of the fulcrum along the board: 6.5, halfway between columns 6 and 7."""
 
 PEG_COLUMN: Final = MappingProxyType({Player.BLUE: 0, Player.ORANGE: LAST_COL})
 """The column holding each player's scoring pegs (never playable)."""
@@ -81,13 +84,13 @@ def parse_square_name(name: str) -> Square:
     return square
 
 
-def lever_arm(col: int) -> int:
+def lever_arm(col: int) -> float:
     """Signed distance of a column from the fulcrum (negative = BLUE's side)."""
     return col - FULCRUM_COL
 
 
 def on_board(square: Square) -> bool:
-    """Whether the square lies inside the 9 x 15 grid (peg columns included)."""
+    """Whether the square lies inside the 9 x 14 grid (peg columns included)."""
     return 0 <= square.row < ROWS and 0 <= square.col < COLS
 
 

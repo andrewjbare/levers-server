@@ -10,7 +10,6 @@ from collections.abc import Callable, Sequence
 
 from leverage.balance import torque
 from leverage.game import Game
-from leverage.geometry import lever_arm
 from leverage.moves import LegalMove, apply_path
 from leverage.pieces import Player
 
@@ -37,7 +36,7 @@ def torque_after(game: Game, legal: LegalMove) -> float:
 
 def forward_distance(player: Player, legal: LegalMove) -> int:
     """How many columns ``legal`` carries its piece toward the opponent's side."""
-    columns_moved = lever_arm(legal.move.destination.col) - lever_arm(legal.move.origin.col)
+    columns_moved = legal.move.destination.col - legal.move.origin.col
     return downhill_sign(player) * columns_moved
 
 

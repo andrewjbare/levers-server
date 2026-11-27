@@ -17,19 +17,20 @@ from leverage.pieces import PieceSize, Player
 
 
 def test_board_dimensions_and_lever_arm() -> None:
-    assert (ROWS, COLS) == (9, 15)
-    assert lever_arm(0) == -7
-    assert lever_arm(7) == 0
-    assert lever_arm(14) == 7
+    assert (ROWS, COLS) == (9, 14)  # 12 playable ranks plus two peg columns
+    assert lever_arm(0) == -6.5
+    assert lever_arm(6) == -0.5  # the fulcrum sits between columns 6 and 7
+    assert lever_arm(7) == 0.5
+    assert lever_arm(13) == 6.5
 
 
 def test_peg_columns_are_not_playable() -> None:
-    assert PEG_COLUMN == {Player.BLUE: 0, Player.ORANGE: 14}
+    assert PEG_COLUMN == {Player.BLUE: 0, Player.ORANGE: 13}
     for row in range(ROWS):
         assert not is_playable(Square(row, 0))
-        assert not is_playable(Square(row, 14))
+        assert not is_playable(Square(row, 13))
         assert is_playable(Square(row, 1))
-        assert is_playable(Square(row, 13))
+        assert is_playable(Square(row, 12))
     assert not is_playable(Square(-1, 5))
     assert not is_playable(Square(9, 5))
 
@@ -46,8 +47,8 @@ def test_safety_zones_have_15_squares_and_mirror_each_other() -> None:
     assert {mirror(sq) for sq in blue} == orange
     assert not blue & orange
     assert Square(1, 3) in blue
-    assert Square(1, 11) in orange
-    assert in_any_safety_zone(Square(4, 12))
+    assert Square(1, 10) in orange
+    assert in_any_safety_zone(Square(4, 11))
     assert not in_any_safety_zone(Square(4, 7))
 
 

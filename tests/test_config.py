@@ -21,16 +21,16 @@ def test_custom_tolerance_is_independent_of_peg_weight() -> None:
     assert GameConfig(peg_weight=1.5).tolerance == 7.0
 
 
-@pytest.mark.parametrize("bad", [-0.1, 0.0, 3.49, math.nan, math.inf])
+@pytest.mark.parametrize("bad", [-0.1, 0.0, 3.24, math.nan, math.inf])
 def test_invalid_tolerance_rejected(bad: float) -> None:
     with pytest.raises(ValueError, match="tolerance"):
         GameConfig(tolerance=bad)
 
 
 def test_minimum_tolerance_is_half_a_pegs_torque() -> None:
-    assert GameConfig().min_tolerance == 3.5
-    assert GameConfig(peg_weight=2.0, tolerance=7.0).min_tolerance == 7.0
-    with pytest.raises(ValueError, match="at least 7"):
+    assert GameConfig().min_tolerance == 3.25  # one peg is 1.0 * 6.5 from the fulcrum
+    assert GameConfig(peg_weight=2.0, tolerance=7.0).min_tolerance == 6.5
+    with pytest.raises(ValueError, match=r"at least 6\.5"):
         GameConfig(peg_weight=2.0, tolerance=6.0)
 
 

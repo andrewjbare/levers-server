@@ -8,7 +8,7 @@ Rules implemented here:
   the board's imbalance sensitivity (lower = more sensitive); it is chosen
   when a game starts and stays fixed. The default is 7.0.
 * The tolerance may not be lower than half the torque of one scoring peg
-  (3.5 with the default peg weight). Removing a peg shifts the torque by one
+  (3.25 with the default peg weight). Removing a peg shifts the torque by one
   peg's worth, so below that minimum a removal could swing the board past
   level onto the other side, and the two players would shed pegs alternately
   until one ran out.
