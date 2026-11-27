@@ -9,8 +9,9 @@ Rules implemented here:
 * **Jump:** over an adjacent occupied square (either colour) onto the empty
   playable square directly beyond, in any of the 8 directions. Jumps may be
   chained and may change direction; steps and jumps cannot be mixed.
-* Within one chain the same directed hop ``(from, to)`` may not be repeated
-  (reversing a hop is allowed), and a move may not end on its origin.
+* A jump chain may be as long as the player likes: it may go back and forth
+  over the same pieces, and pass over its own starting square, any number of
+  times. It may not end on its origin.
 * Pieces never enter the peg columns.
 * **Capture:** a hop over an enemy piece removes it immediately (mid-chain) iff
   the mover is small or medium, the jumped piece is medium or large, and the
@@ -175,7 +176,6 @@ def _play_path(board: Board, player: Player, path: tuple[Square, ...]) -> tuple[
         return ()
 
     captures: list[Capture] = []
-    used_hops: set[tuple[Square, Square]] = set()
     for here, there in pairwise(path):
         if is_step(here, there):
             raise IllegalMoveError(
@@ -187,9 +187,6 @@ def _play_path(board: Board, player: Player, path: tuple[Square, ...]) -> tuple[
             raise IllegalMoveError(
                 f"{here} → {there} is neither a step nor a jump over an adjacent square"
             )
-        if (here, there) in used_hops:
-            raise IllegalMoveError(f"the hop {here} → {there} is repeated within one move")
-        used_hops.add((here, there))
         jumped = board.piece_at(over)
         if jumped is None:
             raise IllegalMoveError(f"cannot jump {here} → {there}: there is no piece on {over}")
@@ -279,16 +276,15 @@ def continuations(board: Board, player: Player, path: Sequence[Square]) -> Parti
             if is_playable(origin.offset(d_row, d_col))
             and board.is_empty(origin.offset(d_row, d_col))
         ]
-        jumps = _open_hops(board, piece, origin, used=set(), origin=origin)
+        jumps = _open_hops(board, piece, origin, origin=origin)
         return PartialMove(tuple(steps + jumps), complete=False, captures=())
 
     working = board.copy()
     captures = tuple(c.square for c in _play_path(working, player, squares))
     if is_step(squares[0], squares[1]):
         return PartialMove((), complete=True, captures=())
-    used = set(pairwise(squares))
     return PartialMove(
-        tuple(_open_hops(working, piece, squares[-1], used, origin)),
+        tuple(_open_hops(working, piece, squares[-1], origin)),
         complete=squares[-1] != origin,
         captures=captures,
     )
@@ -298,25 +294,19 @@ def _open_hops(
     board: Board,
     piece: Piece,
     here: Square,
-    used: set[tuple[Square, Square]],
     origin: Square | None,
 ) -> list[Square]:
     """Landing squares of the jumps ``piece`` (standing on ``here``) can make.
 
-    A hop may not repeat one already in ``used``. Landing on ``origin`` is
-    only offered when the chain could carry on from there, since a move may
-    not end on its origin; pass ``origin=None`` to skip that check.
+    Landing on ``origin`` is only offered when the chain could carry on from
+    there, since a move may not end on its origin; pass ``origin=None`` to
+    skip that check.
     """
     landings = []
     for d_row, d_col in DIRECTIONS:
         over, there = here.offset(d_row, d_col), here.offset(2 * d_row, 2 * d_col)
         jumped = board.piece_at(over)
-        if (
-            jumped is None
-            or not is_playable(there)
-            or not board.is_empty(there)
-            or (here, there) in used
-        ):
+        if jumped is None or not is_playable(there) or not board.is_empty(there):
             continue
         if there == origin:
             # Try the hop on a scratch board and see whether any jump follows.
@@ -324,7 +314,7 @@ def _open_hops(
             scratch.move_piece(here, there)
             if captures_when_jumping(piece, jumped, over):
                 scratch.remove_piece(over)
-            if not _open_hops(scratch, piece, there, used | {(here, there)}, origin=None):
+            if not _open_hops(scratch, piece, there, origin=None):
                 continue
         landings.append(there)
     return landings
@@ -364,10 +354,11 @@ class _JumpSearch:
     """Depth-first search over the jump chains of one piece.
 
     The search plays hops on its own scratch board (capturing mid-chain, as
-    the rules require) and undoes them on the way back. It never repeats a
-    directed hop. It also skips a hop that would recreate a state already on
+    the rules require) and undoes them on the way back. Chains may be
+    endless, so the search skips a hop that would recreate a state already on
     the current chain (same square, same captures): everything reachable from
-    the later visit is reachable, more briefly, from the earlier one.
+    the later visit is reachable, more briefly, from the earlier one. That
+    keeps the search finite without dropping any outcome.
     """
 
     def __init__(
@@ -383,7 +374,6 @@ class _JumpSearch:
         self.record = record
         self.path: list[Square] = [origin]
         self.captured: list[Square] = []
-        self.used_hops: set[tuple[Square, Square]] = set()
         self.states_on_chain: set[tuple[Square, frozenset[Square]]] = {(origin, frozenset())}
 
     def run(self) -> None:
@@ -393,12 +383,7 @@ class _JumpSearch:
             over = here.offset(d_row, d_col)
             there = over.offset(d_row, d_col)
             jumped = self.board.piece_at(over)
-            if (
-                jumped is None
-                or not is_playable(there)
-                or not self.board.is_empty(there)
-                or (here, there) in self.used_hops
-            ):
+            if jumped is None or not is_playable(there) or not self.board.is_empty(there):
                 continue
             self._explore_hop(here, over, there, jumped)
 
@@ -413,7 +398,6 @@ class _JumpSearch:
         if captures:
             self.board.remove_piece(over)
             self.captured.append(over)
-        self.used_hops.add((here, there))
         self.path.append(there)
         self.states_on_chain.add(state)
 
@@ -423,7 +407,6 @@ class _JumpSearch:
 
         self.states_on_chain.discard(state)
         self.path.pop()
-        self.used_hops.discard((here, there))
         if captures:
             self.captured.pop()
             self.board.place(over, jumped)

@@ -96,12 +96,12 @@ def test_steps_and_jumps_cannot_be_mixed() -> None:
         validate_move(board, BLUE, path((4, 6), (3, 6), (3, 8)))
 
 
-def test_reverse_hop_allowed_but_repeated_directed_hop_is_not() -> None:
+def test_jumping_back_and_forth_is_unlimited() -> None:
     board = board_with((4, 6, BLUE, SMALL), (4, 7, BLUE, SMALL), (3, 6, BLUE, SMALL))
-    # Doubling back over the same piece is the reverse hop, so it is allowed.
-    assert validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6), (2, 6))) == ()
-    with pytest.raises(IllegalMoveError, match="repeated"):
-        validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6), (4, 8)))
+    # Back and forth over the same piece as often as the player likes.
+    there_and_back = [(4, 6), (4, 8)] * 5 + [(4, 6), (2, 6)]
+    assert validate_move(board, BLUE, path(*there_and_back)) == ()
+    assert validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6), (4, 8))) == ()
 
 
 def test_move_may_not_end_on_origin() -> None:

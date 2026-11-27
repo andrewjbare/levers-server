@@ -52,9 +52,9 @@ BLUE moves first.
   path of length 2 whose squares are adjacent. A jump chain is a path whose
   consecutive squares are exactly 2 apart in one of the 8 directions with an
   occupied square in between. Steps and jumps cannot be mixed in one move.
-- Within one chain the same directed hop `(from, to)` may not be repeated
-  **[assumption: keeps chains finite; the rulebook's "double back" is still
-  allowed because it is the reverse hop]**. A move may not end on its origin.
+- A jump chain may be as long as the player likes, going back and forth over
+  the same pieces (and over its own starting square) any number of times.
+  A move may not end on its origin **[assumption]**.
 
 ## Capturing
 

@@ -279,9 +279,17 @@ function onSquareClick(r, c) {
   if (!state || state.game_over || isComputerTurn()) return;
   const sq = [r, c];
   $("error").textContent = "";
+  const atPieceNow = path.length > 1 && key(sq) === key(path[path.length - 1]);
   if (nextSquares().has(key(sq))) setPath([...path, sq]);                // extend (even back over the start)
-  else if (path.length > 0 && key(sq) === key(path[0])) setPath([]);    // re-click origin cancels
+  else if (atPieceNow) endMoveHere();                                    // click the piece again to stop
+  else if (path.length > 0 && key(sq) === key(path[0])) setPath([]);    // click the empty start: cancel
   else if (path.length <= 1 && origins().has(key(sq))) setPath([sq]);   // (re)select a piece
+}
+
+/** Finish the move where the piece is now, if that is a legal place to stop. */
+function endMoveHere() {
+  if (isComplete()) submitMove();
+  else $("error").textContent = "A move can't end on its starting square. Keep jumping, or press Esc.";
 }
 
 function cancelMove() {
@@ -510,7 +518,9 @@ function renderMoveInfo() {
       : `${opponentName(controllerOf(state.current_player))} is thinking…`;
   else if (path.length === 0) text = "Click one of your highlighted pieces.";
   else if (path.length === 1) text = `${squareName(path[0])} selected. Click a green dot to move there.`;
-  else text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping.`;
+  else if (isComplete())
+    text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping, or click the piece again to stop here.`;
+  else text = `${path.map(squareName).join(" ")}. Back on its starting square: click a green dot to keep jumping.`;
   const caps = knownCaptures().length;
   if (caps) text += ` Captures ${caps} piece${caps > 1 ? "s" : ""} (red ✕).`;
   $("move-info").textContent = text;
@@ -526,7 +536,7 @@ $("board").addEventListener("click", (ev) => {
   const cell = ev.target.closest("[data-r]");
   if (cell) onSquareClick(Number(cell.dataset.r), Number(cell.dataset.c));
 });
-$("end-move").addEventListener("click", submitMove);
+$("end-move").addEventListener("click", endMoveHere);
 $("cancel").addEventListener("click", cancelMove);
 $("new-game").addEventListener("click", newGame);
 $("pause").addEventListener("change", render);
