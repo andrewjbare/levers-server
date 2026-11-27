@@ -5,15 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Leverage</title>
 <style>
+  /* Dark theme only. Square corners everywhere; a serif face throughout. */
   :root {
-    --blue: #2b6cd6; --blue-light: #a9c6f7;
-    --orange: #f08a24; --orange-light: #ffd2a3;
-    --peg: #9a9a9a; --ink: #222; --muted: #666; --bg: #f4f1ea;
+    color-scheme: dark;
+    --bg: #131518; --panel: #1d2024; --line: #393e46; --ink: #e8e3d6; --muted: #9a9fa8;
+    --blue: #4f8ff0; --orange: #f39a3c; --error: #ff6b6b; --field: #262a30;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   }
-  * { box-sizing: border-box; }
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: var(--bg); color: var(--ink); }
+  * { box-sizing: border-box; border-radius: 0; }
+  body { font-family: var(--serif); margin: 0; padding: 12px; background: var(--bg); color: var(--ink);
+         font-variant-numeric: tabular-nums; }
   header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 10px; }
-  h1 { margin: 0; font-size: 1.5rem; }
+  h1 { margin: 0; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.02em; }
   #status { font-size: 1rem; }
 
   /* Board on the left, panels on the right; stacked on narrow screens. */
@@ -30,20 +33,23 @@
   @keyframes flip-in { from { opacity: 0.2; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 
   .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .panel { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; }
-  .panel h2 { margin: 0 0 6px; font-size: 1rem; }
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; }
+  .panel h2 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 600; }
   .blue { color: var(--blue); font-weight: 600; }
   .orange { color: var(--orange); font-weight: 600; }
-  .banner { padding: 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 1.1rem; text-align: center; }
-  .error { color: #b00020; min-height: 1.2em; }
+  .banner { padding: 12px; background: var(--panel); border: 1px solid var(--ink); font-size: 1.15rem; text-align: center; }
+  .error { color: var(--error); min-height: 1.2em; }
   .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
   .hidden { display: none; }
-  button, select, input { font: inherit; }
+  button, select, input { font: inherit; color: var(--ink); background: var(--field);
+                          border: 1px solid var(--line); padding: 4px 8px; }
   button { padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--ink); }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
   ul.log { margin: 4px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
   /* Move record: "1.  blue-move  orange-move" per line, like a chess score sheet. */
   #moves { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px 10px; max-height: 220px;
-           overflow-y: auto; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; }
+           overflow-y: auto; font-size: 0.9rem; }
   #moves .num { color: var(--muted); text-align: right; }
   #moves .result { grid-column: 1 / -1; font-weight: 600; }
   #sideview { width: 100%; height: auto; display: block; }
@@ -112,10 +118,27 @@ const PAD = 10;                        // margin around the board
 const GUTTER = 30;                     // room for coordinate labels left of and below the board
 const BX = PAD + GUTTER, BY = PAD;     // top-left corner of the board's holes
 const TRAY = 2.2 * CELL;               // width of the "off the board" strip
-const COLORS = { blue: "#2b6cd6", orange: "#f08a24" };
-const LIGHT = { blue: "#a9c6f7", orange: "#ffd2a3" };
-const ZONE_FILL = { blue: "#d6e4fb", orange: "#fde3c8" };
-const PEG_COLOR = "#9a9a9a";
+const COLORS = { blue: "#4f8ff0", orange: "#f39a3c" };   // match --blue / --orange in the CSS
+const LIGHT = { blue: "#bcd4fb", orange: "#ffd9ad" };    // centre dots and large-piece discs
+const ZONE_FILL = { blue: "#1d2b44", orange: "#3d2a17" };
+const PEG_COLOR = "#8f8f8f";
+
+/** Colours for everything drawn in SVG (dark theme). */
+const THEME = {
+  frame: "#2a241d",       // wooden rim around the holes
+  hole: "#3a3229",        // ordinary square
+  holeLine: "#55493a",
+  pegRow: "#2f2821",      // the scoring-peg rows
+  holeDot: "#7b6c57",
+  label: "#a3967f",       // file letters and rank numbers
+  outline: "#0c0d0f",     // edge of every piece
+  pegOutline: "#3c3c3c",
+  selectable: "#4cc46e",  // ring on pieces you can move, and next-hop dots
+  path: "#f1ebdc",        // the move being built
+  tray: "#1d2024",
+  ground: "#4a4f57", fulcrum: "#8a8f98", beam: "#8a6a3a",
+  levelBand: "#22402a", gaugeLine: "#6a6f78", needle: "#ff5a4f",
+};
 const MAX_TILT_DEG = 12;
 
 // ---- state -------------------------------------------------------------------
@@ -304,13 +327,13 @@ function cancelMove() {
 
 function tokenSvg(x, y, kind, player, unit = CELL) {
   const color = COLORS[player], light = LIGHT[player];
-  const disc = (r, fill, stroke = "#222", sw = 1) =>
+  const disc = (r, fill, stroke = THEME.outline, sw = 1) =>
     `<circle cx="${x}" cy="${y}" r="${r * unit}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
   switch (kind) {
     case "small": return disc(0.2, color);
     case "medium": return disc(0.3, color) + disc(0.11, light, "none", 0);
     case "large": return disc(0.4, light, color, unit * 0.07) + disc(0.16, color, "none", 0);
-    case "peg": return disc(0.2, PEG_COLOR, "#555");
+    case "peg": return disc(0.2, PEG_COLOR, THEME.pegOutline);
   }
   return "";
 }
@@ -365,18 +388,18 @@ function renderBoard() {
       const k = key([r, c]);
       const { x, y } = toScreen(r, c);
       const zone = zoneOf[k];
-      const fill = pegCols.has(c) ? "#c9b48f" : zone ? ZONE_FILL[zone] : "#e8d6b0";
+      const fill = pegCols.has(c) ? THEME.pegRow : zone ? ZONE_FILL[zone] : THEME.hole;
       const clickable = selectable.has(k) || next.has(k) || pathKeys.has(k);
       cells += `<rect class="${clickable ? "clickable" : ""}" data-r="${r}" data-c="${c}"
         x="${BX + x * CELL}" y="${BY + y * CELL}" width="${CELL}" height="${CELL}"
-        fill="${fill}" stroke="${zone ? COLORS[zone] : "#b59b6a"}" stroke-width="${zone ? 1.5 : 0.5}"/>`;
-      cells += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="3" fill="#8a7350" pointer-events="none"/>`;
+        fill="${fill}" stroke="${zone ? COLORS[zone] : THEME.holeLine}" stroke-width="${zone ? 1.5 : 0.5}"/>`;
+      cells += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="3" fill="${THEME.holeDot}" pointer-events="none"/>`;
 
       const pc = pieceAt[k];
       if (pc) tokens += tokenSvg(px(r, c), py(r, c), pc.size, pc.player);
-      if (selectable.has(k) && path.length === 0) marks += ring(r, c, "#2a9d3a", 2);
-      if (pathKeys.has(k)) marks += ring(r, c, "#111", 3);
-      if (next.has(k)) marks += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="7" fill="#2a9d3a" opacity="0.85"/>`;
+      if (selectable.has(k) && path.length === 0) marks += ring(r, c, THEME.selectable, 2);
+      if (pathKeys.has(k)) marks += ring(r, c, THEME.path, 3);
+      if (next.has(k)) marks += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="7" fill="${THEME.selectable}" opacity="0.9"/>`;
     }
   }
   // Remaining scoring pegs sit in each player's end row.
@@ -385,11 +408,11 @@ function renderBoard() {
   }
   if (path.length > 1) {
     const pts = path.map(([r, c]) => `${px(r, c)},${py(r, c)}`).join(" ");
-    marks += `<polyline points="${pts}" fill="none" stroke="#111" stroke-width="3" stroke-dasharray="6 4"/>`;
+    marks += `<polyline points="${pts}" fill="none" stroke="${THEME.path}" stroke-width="3" stroke-dasharray="6 4"/>`;
   }
 
   svg.innerHTML = `
-    <rect x="${BX - 4}" y="${BY - 4}" width="${boardW + 8}" height="${boardH + 8}" rx="6" fill="#8a6a3a"/>
+    <rect x="${BX - 4}" y="${BY - 4}" width="${boardW + 8}" height="${boardH + 8}" fill="${THEME.frame}"/>
     ${cells}
     <!-- Pieces and marks ignore the pointer so a click anywhere on a square reaches it. -->
     <g pointer-events="none">${tokens}${marks}</g>
@@ -404,7 +427,7 @@ function renderBoard() {
  */
 function coordinateLabels(boardH) {
   const label = (x, y, text) =>
-    `<text x="${x}" y="${y}" font-size="13" fill="#6b5a3e" text-anchor="middle">${text}</text>`;
+    `<text x="${x}" y="${y}" font-size="14" fill="${THEME.label}" text-anchor="middle">${text}</text>`;
   let out = "";
   for (let r = 0; r < state.rows; r++) out += label(px(r, 1), BY + boardH + 18, FILES[r]);
   for (let c = 1; c < state.cols - 1; c++) out += label(PAD + GUTTER / 2, py(0, c) + 5, c);
@@ -427,8 +450,8 @@ function trayHalf(player, top, height) {
     ...capturedSoFar(player),  // taken during the move being built
     ...Array(state.pegs_lost[player]).fill("peg"),
   ];
-  let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}" rx="6"
-    fill="#fff" stroke="${COLORS[player]}" stroke-width="1.5" opacity="0.9"/>`;
+  let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}"
+    fill="${THEME.tray}" stroke="${COLORS[player]}" stroke-width="1.5"/>`;
   lost.forEach((kind, i) => {
     const cx = x0 + unit * 0.6 + (i % cols) * unit;
     const cy = top + 20 + Math.floor(i / cols) * unit;
@@ -460,17 +483,17 @@ function renderSideView() {
   const gy = 128;
 
   const end = (x, player) =>
-    `<rect x="${x - 14}" y="${cy - 9}" width="28" height="18" rx="3" fill="${COLORS[player]}"/>`;
+    `<rect x="${x - 14}" y="${cy - 9}" width="28" height="18" fill="${COLORS[player]}"/>`;
   $("sideview").innerHTML = `
-    <line x1="10" y1="${cy + 48}" x2="310" y2="${cy + 48}" stroke="#999"/>
-    <polygon points="${cx},${cy + 4} ${cx - 22},${cy + 48} ${cx + 22},${cy + 48}" fill="#555"/>
+    <line x1="10" y1="${cy + 48}" x2="310" y2="${cy + 48}" stroke="${THEME.ground}"/>
+    <polygon points="${cx},${cy + 4} ${cx - 22},${cy + 48} ${cx + 22},${cy + 48}" fill="${THEME.fulcrum}"/>
     <g id="beam" style="transform-origin:${cx}px ${cy}px; transform: rotate(${angle}deg)">
-      <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" rx="3" fill="#8a6a3a"/>
+      <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" fill="${THEME.beam}"/>
       ${end(cx - half + 14, left)}${end(cx + half - 14, right)}
     </g>
-    <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="#cfe8cf"/>
-    <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="#777"/>
-    <line x1="${gx(toward(state.torque))}" y1="${gy - 9}" x2="${gx(toward(state.torque))}" y2="${gy + 9}" stroke="#d00" stroke-width="3"/>`;
+    <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="${THEME.levelBand}"/>
+    <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="${THEME.gaugeLine}"/>
+    <line x1="${gx(toward(state.torque))}" y1="${gy - 9}" x2="${gx(toward(state.torque))}" y2="${gy + 9}" stroke="${THEME.needle}" stroke-width="3"/>`;
 
   const tiltText = { level: "Level", blue: "Blue end down", orange: "Orange end down" }[state.tilt];
   $("balance").innerHTML =
