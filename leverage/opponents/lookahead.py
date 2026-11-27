@@ -31,14 +31,8 @@ from leverage.config import GameConfig
 from leverage.game import Game, has_invaded
 from leverage.moves import LegalMove, Move, apply_path
 from leverage.opponents.base import Opponent
-from leverage.opponents.scoring import downhill_sign, pick_best
+from leverage.opponents.scoring import WIN, pick_best, score_for
 from leverage.pieces import Player
-
-WIN = 1_000_000.0
-"""Score of a won game (a lost game scores minus this)."""
-
-PEG_VALUE = 10.0
-"""Score of one scoring peg of advantage. Must exceed the largest settled torque."""
 
 
 class LookaheadOpponent(Opponent):
@@ -95,5 +89,5 @@ def score_after_reply(game: Game, reply: LegalMove, me: Player) -> float:
 
 def position_score(board: Board, config: GameConfig, me: Player) -> float:
     """Peg advantage (in ``PEG_VALUE`` units) plus torque pushing the opponent down."""
-    pegs_ahead = board.pegs(me) - board.pegs(me.opponent)
-    return PEG_VALUE * pegs_ahead + downhill_sign(me) * torque(board, config)
+    pegs = {player: board.pegs(player) for player in Player}
+    return score_for(me, pegs, torque(board, config))

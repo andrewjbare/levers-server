@@ -7,9 +7,11 @@ from leverage.geometry import Square
 from leverage.match import play_match
 from leverage.opponents import OPPONENTS, create_opponent, describe_opponents
 from leverage.opponents.advancer import AdvancerOpponent
+from leverage.opponents.deep_search import DeepSearchOpponent
 from leverage.opponents.lookahead import LookaheadOpponent
 from leverage.opponents.max_torque import MaxTorqueOpponent
 from leverage.opponents.random_mover import RandomOpponent
+from leverage.opponents.scoring import torque_change
 from leverage.pieces import Player
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with
 
@@ -18,6 +20,9 @@ from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with
 def test_every_opponent_plays_legal_moves_for_both_colours(key: str) -> None:
     game = Game()
     players = {BLUE: create_opponent(key, seed=1), ORANGE: create_opponent(key, seed=2)}
+    for opponent in players.values():
+        if isinstance(opponent, DeepSearchOpponent):
+            opponent.time_limit = 0.1  # keep the suite fast
     for _ in range(12):
         if game.is_over:
             break
@@ -102,3 +107,37 @@ def test_lookahead_avoids_a_move_that_gets_captured() -> None:
     careful = LookaheadOpponent(seed=0).choose_move(game_with(*pieces, tolerance=100.0))
     assert greedy.destination.col == 9
     assert careful.destination.col < 9
+
+
+def quick_deep_search() -> DeepSearchOpponent:
+    """Deep Search with a short time limit so tests stay fast."""
+    opponent = DeepSearchOpponent(seed=0)
+    opponent.time_limit = 0.3
+    return opponent
+
+
+def test_deep_search_takes_an_immediate_win() -> None:
+    game = game_with((4, 9, BLUE, LARGE), (0, 7, ORANGE, SMALL), blue_pegs=0, orange_pegs=0)
+    game.apply_move(quick_deep_search().choose_move(game))
+    assert game.winner is BLUE
+
+
+def test_deep_search_avoids_a_move_that_gets_captured() -> None:
+    game = game_with((4, 8, BLUE, MEDIUM), (4, 10, ORANGE, SMALL), tolerance=100.0)
+    assert quick_deep_search().choose_move(game).destination.col < 9
+
+
+def test_deep_search_looks_deeper_than_lookahead() -> None:
+    opponent = quick_deep_search()
+    opponent.choose_move(Game())
+    assert opponent.depth_reached >= 2
+
+
+def test_torque_change_matches_a_full_recount() -> None:
+    game = game_with(
+        (4, 6, BLUE, SMALL), (4, 7, ORANGE, MEDIUM), (3, 5, BLUE, LARGE), tolerance=100.0
+    )
+    for legal in game.legal_move_outcomes():
+        after = game.copy()
+        after.apply_move(legal.move)
+        assert game.torque() + torque_change(game.board, legal, game.config) == after.torque()

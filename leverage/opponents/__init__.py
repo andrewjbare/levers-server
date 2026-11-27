@@ -1,7 +1,7 @@
 """Computer opponents for Leverage.
 
-Each algorithm lives in its own module (``lookahead``, ``max_torque``,
-``advancer``, ``random_mover``) and is listed in ``registry``::
+Each algorithm lives in its own module (``deep_search``, ``lookahead``,
+``max_torque``, ``advancer``, ``random_mover``) and is listed in ``registry``::
 
     from leverage.opponents import create_opponent
 

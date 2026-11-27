@@ -187,12 +187,13 @@ classes; `create_opponent(key, seed)` builds one.
 
 | key | module | how it chooses |
 |-----|--------|----------------|
+| `deep_search` | `deep_search.py` | Alpha-beta minimax with iterative deepening, about 1 s per move (usually 3 moves deep); same scoring as `lookahead`, cheap leaves via incremental torque, quicker wins preferred |
 | `lookahead` | `lookahead.py` | Two-ply minimax: each move is worth its worst opponent reply; positions score 10 per peg ahead plus torque toward the opponent, ±1,000,000 for a win/loss |
 | `max_torque` | `max_torque.py` | Move (with captures) leaving the most torque toward the opponent, before pegs are removed |
 | `advancer` | `advancer.py` | Move carrying a piece the most columns forward; ties → heaviest piece |
 | `random` | `random_mover.py` | Uniformly random legal move |
 
-Only `lookahead` looks beyond its own move. Ties are broken at random.
+Only `lookahead` and `deep_search` look beyond their own move. Ties are broken at random.
 
 `leverage/match.py` plays two opponents headlessly; a game reaching the turn
 limit (default 400) is decided on pegs. `python -m leverage.tournament`

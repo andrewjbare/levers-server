@@ -14,6 +14,7 @@ Rules implemented here:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -47,10 +48,8 @@ def torque(board: Board, config: GameConfig) -> float:
     piece_torque = sum(
         config.weight_of(piece.size) * lever_arm(square.col) for square, piece in board.pieces()
     )
-    peg_torque = sum(
-        config.peg_weight * board.pegs(player) * lever_arm(PEG_COLUMN[player]) for player in Player
-    )
-    return float(piece_torque + peg_torque)
+    pegs = sum(board.pegs(player) * peg_torque(player, config) for player in Player)
+    return float(piece_torque + pegs)
 
 
 def classify_tilt(torque_value: float, tolerance: float) -> Tilt:
@@ -79,19 +78,42 @@ class TiltResolution:
     tipped_out: Player | None = None
 
 
+def peg_torque(player: Player, config: GameConfig) -> float:
+    """Torque contributed by one of ``player``'s scoring pegs."""
+    return config.peg_weight * lever_arm(PEG_COLUMN[player])
+
+
+def settle(
+    torque_value: float, pegs: Mapping[Player, int], config: GameConfig
+) -> tuple[float, TiltResolution]:
+    """Work out how the board settles, without touching a board.
+
+    Starting from ``torque_value`` with ``pegs`` scoring pegs per player,
+    remove pegs from the low side one at a time until the board is level or
+    the low side has none left (that player has tipped out). Returns the
+    settled torque and what happened. The low side is re-checked before every
+    removal as a safeguard, although the minimum tolerance means one removal
+    never tips the board onto the other side.
+    """
+    remaining = dict(pegs)
+    removed: list[Player] = []
+    while (down := classify_tilt(torque_value, config.tolerance).down_player) is not None:
+        if remaining[down] == 0:
+            return torque_value, TiltResolution(tuple(removed), tipped_out=down)
+        remaining[down] -= 1
+        torque_value -= peg_torque(down, config)
+        removed.append(down)
+    return torque_value, TiltResolution(tuple(removed))
+
+
 def resolve_tilt(board: Board, config: GameConfig) -> TiltResolution:
     """Remove pegs from the low side, one at a time, until the board is level.
 
-    Mutates ``board``. The low side is re-checked before every removal as a
-    safeguard, although the minimum tolerance means one removal never tips
-    the board onto the other side. The loop stops when the board is level or when the
-    low side has no pegs to give (that player has tipped out). It always
-    terminates because every iteration removes a peg or stops.
+    Mutates ``board``; see :func:`settle` for the rule. Stops with
+    ``tipped_out`` set if the low side has no pegs left to give.
     """
-    removed: list[Player] = []
-    while (down := tilt(board, config).down_player) is not None:
-        if board.pegs(down) == 0:
-            return TiltResolution(tuple(removed), tipped_out=down)
-        board.remove_peg(down)
-        removed.append(down)
-    return TiltResolution(tuple(removed))
+    pegs = {player: board.pegs(player) for player in Player}
+    _, resolution = settle(torque(board, config), pegs, config)
+    for player in resolution.pegs_removed:
+        board.remove_peg(player)
+    return resolution
