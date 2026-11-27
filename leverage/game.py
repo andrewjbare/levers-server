@@ -37,6 +37,7 @@ from leverage.geometry import (
     sorted_squares,
 )
 from leverage.moves import Capture, LegalMove, Move, apply_path, legal_moves
+from leverage.notation import PASS, move_notation
 from leverage.pieces import PieceSize, Player
 
 DRAW = "draw"
@@ -90,6 +91,8 @@ class Game:
         """Sizes of each player's pieces that have been captured, in order."""
         self.pegs_lost: dict[Player, int] = dict.fromkeys(Player, 0)
         """How many scoring pegs each player has removed so far."""
+        self.history: list[tuple[Player, str]] = []
+        """Every half-move so far as ``(player, notation)``; passes are ``"--"``."""
         self._legal_cache: list[LegalMove] | None = None
 
     def copy(self) -> Game:
@@ -105,6 +108,7 @@ class Game:
         clone.last_events = list(self.last_events)
         clone.captured = {player: list(sizes) for player, sizes in self.captured.items()}
         clone.pegs_lost = dict(self.pegs_lost)
+        clone.history = list(self.history)
         clone._legal_cache = self._legal_cache
         return clone
 
@@ -169,6 +173,14 @@ class Game:
 
         passed = self._finish_turn(mover, resolution, events)
         self.last_events = events
+        captured_squares = [capture.square for capture in captures]
+        sides_down = list(resolution.pegs_removed)
+        if resolution.tipped_out is not None:
+            sides_down.append(resolution.tipped_out)  # down with no peg left to remove
+        notation = move_notation(move, captured_squares, sides_down, self.is_over)
+        self.history.append((mover, notation))
+        if passed is not None:
+            self.history.append((passed, PASS))
         return MoveResult(
             move=move,
             player=mover,
@@ -291,6 +303,9 @@ class Game:
                 for player, sizes in self.captured.items()
             },
             "pegs_lost": {player.value: count for player, count in self.pegs_lost.items()},
+            "history": [
+                {"player": player.value, "notation": notation} for player, notation in self.history
+            ],
             "torque": current_torque,
             "tilt": classify_tilt(current_torque, self.config.tolerance).value,
             "current_player": self.current_player.value,

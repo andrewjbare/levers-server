@@ -40,7 +40,12 @@
   .hidden { display: none; }
   button, select, input { font: inherit; }
   button { padding: 6px 12px; cursor: pointer; }
-  ul.log { margin: 0; padding-left: 18px; max-height: 180px; overflow-y: auto; font-size: 0.9rem; }
+  ul.log { margin: 4px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
+  /* Move record: "1.  blue-move  orange-move" per line, like a chess score sheet. */
+  #moves { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px 10px; max-height: 220px;
+           overflow-y: auto; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; }
+  #moves .num { color: var(--muted); text-align: right; }
+  #moves .result { grid-column: 1 / -1; font-weight: 600; }
   #sideview { width: 100%; height: auto; display: block; }
   #beam { transition: transform 0.6s ease; }
   .settings-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -61,7 +66,7 @@
     <div id="banner" class="banner hidden"></div>
     <div class="panel">
       <h2>Balance</h2>
-      <svg id="sideview" viewBox="0 0 320 150" aria-label="Side view of the seesaw"></svg>
+      <svg id="sideview" viewBox="0 20 320 125" aria-label="Side view of the seesaw"></svg>
       <div id="balance"></div>
     </div>
     <div class="panel">
@@ -74,8 +79,11 @@
       <div id="error" class="error"></div>
     </div>
     <div class="panel">
-      <h2>Last events</h2>
+      <h2>Moves</h2>
+      <div id="moves"></div>
       <ul id="events" class="log"></ul>
+      <div class="hint">Squares: files A–I, ranks 1–13 from Blue's end. x = capture,
+        B / O = Blue / Orange side tipped down (one letter per peg), # = game over, -- = pass.</div>
     </div>
     <div class="panel">
       <h2>Settings</h2>
@@ -101,6 +109,8 @@
 
 const CELL = 40;                       // SVG units per hole
 const PAD = 10;                        // margin around the board
+const GUTTER = 30;                     // room for coordinate labels left of and below the board
+const BX = PAD + GUTTER, BY = PAD;     // top-left corner of the board's holes
 const TRAY = 2.2 * CELL;               // width of the "off the board" strip
 const COLORS = { blue: "#2b6cd6", orange: "#f08a24" };
 const LIGHT = { blue: "#a9c6f7", orange: "#ffd2a3" };
@@ -137,8 +147,16 @@ function toScreen(r, c) {
   return { x: state.rows - 1 - r, y: c };
 }
 
-const px = (r, c) => PAD + toScreen(r, c).x * CELL + CELL / 2;
-const py = (r, c) => PAD + toScreen(r, c).y * CELL + CELL / 2;
+const px = (r, c) => BX + toScreen(r, c).x * CELL + CELL / 2;
+const py = (r, c) => BY + toScreen(r, c).y * CELL + CELL / 2;
+
+/**
+ * Chess-style square name, matching the engine (leverage/geometry.py): the
+ * file letter is the row, the rank is the column. Blue plays White, so A1 is
+ * Blue's near-left corner. Peg columns (0 and 14) have no names.
+ */
+const FILES = "ABCDEFGHI";
+const squareName = ([r, c]) => FILES[r] + c;
 
 /** Who sits at the bottom: the player to move in hotseat, the human vs a computer, else Blue. */
 function chooseViewer() {
@@ -316,7 +334,7 @@ function restartAnimation(el, cls) {
 
 function renderBoard() {
   const boardW = displayCols() * CELL, boardH = displayRows() * CELL;
-  const W = boardW + 2 * PAD + TRAY, H = boardH + 2 * PAD;
+  const W = GUTTER + boardW + 2 * PAD + TRAY, H = boardH + 2 * PAD + GUTTER;
   const svg = $("board");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
 
@@ -339,7 +357,7 @@ function renderBoard() {
       const fill = pegCols.has(c) ? "#c9b48f" : zone ? ZONE_FILL[zone] : "#e8d6b0";
       const clickable = selectable.has(k) || next.has(k) || pathKeys.has(k);
       cells += `<rect class="${clickable ? "clickable" : ""}" data-r="${r}" data-c="${c}"
-        x="${PAD + x * CELL}" y="${PAD + y * CELL}" width="${CELL}" height="${CELL}"
+        x="${BX + x * CELL}" y="${BY + y * CELL}" width="${CELL}" height="${CELL}"
         fill="${fill}" stroke="${zone ? COLORS[zone] : "#b59b6a"}" stroke-width="${zone ? 1.5 : 0.5}"/>`;
       cells += `<circle cx="${px(r, c)}" cy="${py(r, c)}" r="3" fill="#8a7350" pointer-events="none"/>`;
 
@@ -361,23 +379,35 @@ function renderBoard() {
   }
 
   svg.innerHTML = `
-    <rect x="${PAD - 4}" y="${PAD - 4}" width="${boardW + 8}" height="${boardH + 8}" rx="6" fill="#8a6a3a"/>
+    <rect x="${BX - 4}" y="${BY - 4}" width="${boardW + 8}" height="${boardH + 8}" rx="6" fill="#8a6a3a"/>
     ${cells}${tokens}<g pointer-events="none">${marks}</g>
-    ${trayHalf(other(viewer), PAD, boardH / 2)}
-    ${trayHalf(viewer, PAD + boardH / 2, boardH / 2)}`;
+    ${coordinateLabels(boardH)}
+    ${trayHalf(other(viewer), BY, boardH / 2)}
+    ${trayHalf(viewer, BY + boardH / 2, boardH / 2)}`;
+}
+
+/**
+ * File letters below the board and rank numbers to its left. They are placed
+ * with the same mapping as the holes, so they follow the board when it flips.
+ */
+function coordinateLabels(boardH) {
+  const label = (x, y, text) =>
+    `<text x="${x}" y="${y}" font-size="13" fill="#6b5a3e" text-anchor="middle">${text}</text>`;
+  let out = "";
+  for (let r = 0; r < state.rows; r++) out += label(px(r, 1), BY + boardH + 18, FILES[r]);
+  for (let c = 1; c < state.cols - 1; c++) out += label(PAD + GUTTER / 2, py(0, c) + 5, c);
+  return out;
 }
 
 /** The strip beside the board listing what `player` has lost: captured pieces, then scoring pegs. */
 function trayHalf(player, top, height) {
-  const x0 = PAD + displayCols() * CELL + 10, unit = CELL * 0.65, cols = 3;
+  const x0 = BX + displayCols() * CELL + 10, unit = CELL * 0.65, cols = 3;
   const lost = [...state.captured[player], ...Array(state.pegs_lost[player]).fill("peg")];
   let out = `<rect x="${x0 - 4}" y="${top + 2}" width="${TRAY - 8}" height="${height - 4}" rx="6"
-    fill="#fff" stroke="${COLORS[player]}" stroke-width="1.5" opacity="0.9"/>
-    <text x="${x0 + (TRAY - 12) / 2}" y="${top + 18}" font-size="11" text-anchor="middle"
-      fill="${COLORS[player]}" font-weight="600">${titleCase(player)} lost</text>`;
+    fill="#fff" stroke="${COLORS[player]}" stroke-width="1.5" opacity="0.9"/>`;
   lost.forEach((kind, i) => {
     const cx = x0 + unit * 0.6 + (i % cols) * unit;
-    const cy = top + 34 + Math.floor(i / cols) * unit;
+    const cy = top + 20 + Math.floor(i / cols) * unit;
     out += tokenSvg(cx, cy, kind, player, unit);
   });
   return out;
@@ -418,8 +448,6 @@ function renderSideView() {
       <rect x="${cx - half}" y="${cy - 5}" width="${2 * half}" height="10" rx="3" fill="#8a6a3a"/>
       ${end(cx - half + 14, left)}${end(cx + half - 14, right)}
     </g>
-    <text x="14" y="18" font-size="13" font-weight="600" fill="${COLORS[left]}">${titleCase(left)} end</text>
-    <text x="306" y="18" font-size="13" font-weight="600" fill="${COLORS[right]}" text-anchor="end">${titleCase(right)} end</text>
     <rect x="${gx(-state.tolerance)}" y="${gy - 6}" width="${gx(state.tolerance) - gx(-state.tolerance)}" height="12" fill="#cfe8cf"/>
     <line x1="${cx - half}" y1="${gy}" x2="${cx + half}" y2="${gy}" stroke="#777"/>
     <line x1="${gx(toward(state.torque))}" y1="${gy - 9}" x2="${gx(toward(state.torque))}" y2="${gy + 9}" stroke="#d00" stroke-width="3"/>`;
@@ -435,6 +463,7 @@ function renderStatus() {
     ? `Game over after turn ${state.turn_number}`
     : `Turn ${state.turn_number}: ${playerSpan(state.current_player)} to move`;
   $("status").innerHTML = `${turn} · ${who("blue")} · ${who("orange")}`;
+  renderMoves();
   $("events").innerHTML = state.last_events.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
 
   const banner = $("banner");
@@ -443,6 +472,25 @@ function renderStatus() {
     const result = state.winner === "draw" ? "Draw!" : `${playerSpan(state.winner)} wins!`;
     banner.innerHTML = `${result}<br><small>${escapeHtml(state.end_reason || "")}</small>`;
   }
+}
+
+/** Numbered move record: each line holds Blue's move then Orange's, as in chess. */
+function renderMoves() {
+  const lines = [];
+  for (const { player, notation } of state.history) {
+    const last = lines[lines.length - 1];
+    if (!last || player === "blue" || last.orange !== undefined) lines.push({ blue: undefined, orange: undefined });
+    lines[lines.length - 1][player] = notation;
+  }
+  const cell = (text) => `<span>${text === undefined ? "…" : escapeHtml(text)}</span>`;
+  let html = lines.map((l, i) => `<span class="num">${i + 1}.</span>${cell(l.blue)}${l.orange === undefined && i === lines.length - 1 ? "<span></span>" : cell(l.orange)}`).join("");
+  if (state.game_over) {
+    const result = { blue: "1-0", orange: "0-1", draw: "½-½" }[state.winner];
+    html += `<span class="result">${result}</span>`;
+  }
+  const box = $("moves");
+  box.innerHTML = html || `<span class="num"></span><span>No moves yet.</span>`;
+  box.scrollTop = box.scrollHeight;
 }
 
 function renderMoveInfo() {
@@ -456,8 +504,8 @@ function renderMoveInfo() {
       ? "Computer players are paused."
       : `${opponentName(controllerOf(state.current_player))} is thinking…`;
   else if (path.length === 0) text = "Click one of your highlighted pieces.";
-  else if (path.length === 1) text = "Click a green dot to move there.";
-  else text = `${path.length - 1} hop${path.length > 2 ? "s" : ""} so far. Click a green dot to keep jumping.`;
+  else if (path.length === 1) text = `${squareName(path[0])} selected. Click a green dot to move there.`;
+  else text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping.`;
   const caps = knownCaptures().length;
   if (caps) text += ` Captures ${caps} piece${caps > 1 ? "s" : ""} (red ✕).`;
   $("move-info").textContent = text;

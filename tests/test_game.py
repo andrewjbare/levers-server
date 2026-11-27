@@ -19,6 +19,7 @@ SNAPSHOT_KEYS = {
     "pegs",
     "captured",
     "pegs_lost",
+    "history",
     "torque",
     "tilt",
     "current_player",
@@ -75,12 +76,12 @@ def test_apply_step_passes_turn_and_logs_event() -> None:
     game = Game()
     result = game.apply_move(Move(path=(Square(4, 3), Square(4, 4))))
     assert result.player is BLUE
-    assert result.events == ("Blue moved small (4,3) → (4,4)",)
+    assert result.events == ("Blue moved small E3 → E4",)
     assert not result.game_over
     assert game.current_player is ORANGE
     assert game.turn_number == 2
     snapshot = game.to_dict()
-    assert snapshot["last_events"] == ["Blue moved small (4,3) → (4,4)"]
+    assert snapshot["last_events"] == ["Blue moved small E3 → E4"]
     assert snapshot["torque"] == 1.0
     json.dumps(snapshot)
 
@@ -111,7 +112,7 @@ def test_capture_reported_in_result_and_events() -> None:
     assert outcome.captures == (Square(4, 7),)
     result = game.apply_move(path((4, 6), (4, 8)))
     assert [c.square for c in result.captures] == [Square(4, 7)]
-    assert "Blue captured orange medium at (4,7)" in result.events
+    assert "Blue captured orange medium at E7" in result.events
     assert game.board.is_empty(Square(4, 7))
     assert game.to_dict()["captured"] == {"blue": [], "orange": ["medium"]}
 
