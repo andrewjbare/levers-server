@@ -286,10 +286,9 @@ function onSquareClick(r, c) {
   else if (path.length <= 1 && origins().has(key(sq))) setPath([sq]);   // (re)select a piece
 }
 
-/** Finish the move where the piece is now, if that is a legal place to stop. */
+/** Finish the move where the piece is now. */
 function endMoveHere() {
   if (isComplete()) submitMove();
-  else $("error").textContent = "A move can't end on its starting square. Keep jumping, or press Esc.";
 }
 
 function cancelMove() {
@@ -518,9 +517,7 @@ function renderMoveInfo() {
       : `${opponentName(controllerOf(state.current_player))} is thinking…`;
   else if (path.length === 0) text = "Click one of your highlighted pieces.";
   else if (path.length === 1) text = `${squareName(path[0])} selected. Click a green dot to move there.`;
-  else if (isComplete())
-    text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping, or click the piece again to stop here.`;
-  else text = `${path.map(squareName).join(" ")}. Back on its starting square: click a green dot to keep jumping.`;
+  else text = `${path.map(squareName).join(" ")}. Click a green dot to keep jumping, or click the piece again to stop here.`;
   const caps = knownCaptures().length;
   if (caps) text += ` Captures ${caps} piece${caps > 1 ? "s" : ""} (red ✕).`;
   $("move-info").textContent = text;

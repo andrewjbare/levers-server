@@ -54,7 +54,8 @@ BLUE moves first.
   occupied square in between. Steps and jumps cannot be mixed in one move.
 - A jump chain may be as long as the player likes, going back and forth over
   the same pieces (and over its own starting square) any number of times.
-  A move may not end on its origin **[assumption]**.
+  A chain may stop on any square it lands on, including its own starting
+  square (so a chain that only goes out and back is effectively a pass).
 
 ## Capturing
 

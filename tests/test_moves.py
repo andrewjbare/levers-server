@@ -104,11 +104,25 @@ def test_jumping_back_and_forth_is_unlimited() -> None:
     assert validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6), (4, 8))) == ()
 
 
-def test_move_may_not_end_on_origin() -> None:
+def test_chain_may_end_on_its_origin() -> None:
+    # Out and back is a legal (if pointless) move, and the generator finds it.
     board = board_with((4, 6, BLUE, SMALL), (4, 7, BLUE, SMALL))
-    with pytest.raises(IllegalMoveError, match="where it started"):
-        validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6)))
-    assert Square(4, 6) not in outcomes(board, (4, 6))
+    assert validate_move(board, BLUE, path((4, 6), (4, 8), (4, 6))) == ()
+    assert Square(4, 6) in outcomes(board, (4, 6))
+
+
+def test_returning_home_after_a_capture_keeps_the_capture() -> None:
+    # A small captures an orange medium, then loops back to its starting
+    # square over its own pieces; the move still captures.
+    board = board_with(
+        (4, 6, BLUE, SMALL),
+        (4, 7, ORANGE, MEDIUM),
+        (3, 8, BLUE, SMALL),
+        (2, 7, BLUE, SMALL),
+        (3, 6, BLUE, SMALL),
+    )
+    loop = path((4, 6), (4, 8), (2, 8), (2, 6), (4, 6))
+    assert validate_move(board, BLUE, loop) == (Square(4, 7),)
 
 
 def test_legal_moves_keep_a_shortest_path_per_outcome() -> None:
@@ -246,7 +260,7 @@ def test_continuations_may_pass_back_over_the_start() -> None:
     partial = game.continuations((e1, c1))
     assert e1 in partial.next_squares
     back_home = game.continuations((e1, c1, e1))
-    assert not back_home.complete  # a move may not end on its origin
+    assert back_home.complete  # stopping back on the start is allowed
     assert g1 in back_home.next_squares
     game.apply_move(Move((e1, c1, e1, g1)))
 

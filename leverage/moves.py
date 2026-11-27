@@ -11,7 +11,8 @@ Rules implemented here:
   chained and may change direction; steps and jumps cannot be mixed.
 * A jump chain may be as long as the player likes: it may go back and forth
   over the same pieces, and pass over its own starting square, any number of
-  times. It may not end on its origin.
+  times. It may stop on any square it lands on, including the one it started
+  from.
 * Pieces never enter the peg columns.
 * **Capture:** a hop over an enemy piece removes it immediately (mid-chain) iff
   the mover is small or medium, the jumped piece is medium or large, and the
@@ -157,18 +158,11 @@ def apply_path(board: Board, player: Player, move: Move) -> tuple[Capture, ...]:
     Mutates ``board``; pass a copy if the move might be illegal, because the
     board is left half-updated when :class:`IllegalMoveError` is raised.
     """
-    if len(move.path) >= MIN_PATH_LENGTH and move.destination == move.origin:
-        raise IllegalMoveError("a move may not end where it started")
     return _play_path(board, player, move.path)
 
 
 def _play_path(board: Board, player: Player, path: tuple[Square, ...]) -> tuple[Capture, ...]:
-    """Play ``path`` hop by hop on ``board`` and return the captures.
-
-    Shared by complete moves and partial ones; unlike :func:`apply_path` it
-    allows the path to end on its origin (a chain may pass back over its
-    starting square, it just may not stop there).
-    """
+    """Play ``path`` hop by hop on ``board`` and return the captures."""
     piece = _check_path_shape(board, player, path)
     if len(path) == MIN_PATH_LENGTH and is_step(*path):
         _require_empty(board, path[-1])
@@ -276,7 +270,7 @@ def continuations(board: Board, player: Player, path: Sequence[Square]) -> Parti
             if is_playable(origin.offset(d_row, d_col))
             and board.is_empty(origin.offset(d_row, d_col))
         ]
-        jumps = _open_hops(board, piece, origin, origin=origin)
+        jumps = _open_hops(board, origin)
         return PartialMove(tuple(steps + jumps), complete=False, captures=())
 
     working = board.copy()
@@ -284,40 +278,21 @@ def continuations(board: Board, player: Player, path: Sequence[Square]) -> Parti
     if is_step(squares[0], squares[1]):
         return PartialMove((), complete=True, captures=())
     return PartialMove(
-        tuple(_open_hops(working, piece, squares[-1], origin)),
-        complete=squares[-1] != origin,
+        tuple(_open_hops(working, squares[-1])),
+        complete=True,  # a jump chain may stop on any square it lands on
         captures=captures,
     )
 
 
-def _open_hops(
-    board: Board,
-    piece: Piece,
-    here: Square,
-    origin: Square | None,
-) -> list[Square]:
-    """Landing squares of the jumps ``piece`` (standing on ``here``) can make.
-
-    Landing on ``origin`` is only offered when the chain could carry on from
-    there, since a move may not end on its origin; pass ``origin=None`` to
-    skip that check.
-    """
-    landings = []
-    for d_row, d_col in DIRECTIONS:
-        over, there = here.offset(d_row, d_col), here.offset(2 * d_row, 2 * d_col)
-        jumped = board.piece_at(over)
-        if jumped is None or not is_playable(there) or not board.is_empty(there):
-            continue
-        if there == origin:
-            # Try the hop on a scratch board and see whether any jump follows.
-            scratch = board.copy()
-            scratch.move_piece(here, there)
-            if captures_when_jumping(piece, jumped, over):
-                scratch.remove_piece(over)
-            if not _open_hops(scratch, piece, there, origin=None):
-                continue
-        landings.append(there)
-    return landings
+def _open_hops(board: Board, here: Square) -> list[Square]:
+    """Landing squares of the jumps available to the piece standing on ``here``."""
+    return [
+        here.offset(2 * d_row, 2 * d_col)
+        for d_row, d_col in DIRECTIONS
+        if board.piece_at(here.offset(d_row, d_col)) is not None
+        and is_playable(here.offset(2 * d_row, 2 * d_col))
+        and board.is_empty(here.offset(2 * d_row, 2 * d_col))
+    ]
 
 
 # Legal-move generation
@@ -389,8 +364,11 @@ class _JumpSearch:
 
     def _explore_hop(self, here: Square, over: Square, there: Square, jumped: Piece) -> None:
         captures = captures_when_jumping(self.piece, jumped, over)
-        new_captured = frozenset(self.captured) | ({over} if captures else set())
-        state = (there, new_captured)
+        captured_after = [*self.captured, over] if captures else self.captured
+        # Every landing is a legal place to stop, so record it before deciding
+        # whether the search needs to carry on from here.
+        self.record([*self.path, there], captured_after)
+        state = (there, frozenset(captured_after))
         if state in self.states_on_chain:
             return
 
@@ -401,8 +379,6 @@ class _JumpSearch:
         self.path.append(there)
         self.states_on_chain.add(state)
 
-        if there != self.origin:
-            self.record(self.path, self.captured)
         self.run()
 
         self.states_on_chain.discard(state)
