@@ -275,7 +275,7 @@ class Game:
 
         self.turn_number += 1
         self.current_player = mover.opponent
-        if self.legal_move_outcomes():
+        if self._past_turn_limit(events) or self.legal_move_outcomes():
             return None
 
         passer = self.current_player
@@ -283,9 +283,19 @@ class Game:
         self.turn_number += 1
         self.current_player = mover
         self._legal_cache = None
+        if self._past_turn_limit(events):
+            return passer
         if not self.legal_move_outcomes():
             self._end_on_pegs("Neither player can move", events)
         return passer
+
+    def _past_turn_limit(self, events: list[str]) -> bool:
+        """End the game on pegs if the configured turn limit has been passed."""
+        limit = self.config.turn_limit
+        if limit is None or self.turn_number <= limit:
+            return False
+        self._end_on_pegs(f"Turn limit of {limit} reached", events)
+        return True
 
     def _end_on_pegs(self, reason: str, events: list[str]) -> None:
         """End the game in favour of the player with more pegs (draw if equal)."""
@@ -327,6 +337,7 @@ class Game:
             },
             "weights": self.config.weights_dict(),
             "tolerance": self.config.tolerance,
+            "turn_limit": self.config.turn_limit,
             "min_tolerance": self.config.min_tolerance,
             "pieces": [
                 {

@@ -34,7 +34,8 @@ class GameConfig:
 
     Example: ``GameConfig(tolerance=5.0)``. Raises ``ValueError`` for a weight
     that is not a positive finite number or a tolerance that is negative or
-    not a finite number, or a tolerance below ``min_tolerance``.
+    not a finite number, or a tolerance below ``min_tolerance``, or a turn
+    limit that is not a positive whole number.
     """
 
     small_weight: float = 1.0
@@ -42,9 +43,24 @@ class GameConfig:
     large_weight: float = 2.0
     peg_weight: float = 1.0
     tolerance: float = DEFAULT_TOLERANCE
+    turn_limit: int | None = None
+    """End the game once this many turns have been played (None = no limit).
+
+    A game that reaches it is decided on scoring pegs: more pegs wins, equal
+    pegs is a draw. Not in the rulebook; it stops endless games between
+    players who can no longer make progress.
+    """
 
     def __post_init__(self) -> None:
+        if self.turn_limit is not None and (
+            isinstance(self.turn_limit, bool)
+            or not isinstance(self.turn_limit, int)
+            or self.turn_limit < 1
+        ):
+            raise ValueError(f"turn_limit must be a positive whole number, got {self.turn_limit!r}")
         for spec in fields(self):
+            if spec.name == "turn_limit":
+                continue
             value: object = getattr(self, spec.name)
             if (
                 isinstance(value, bool)

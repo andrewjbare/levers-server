@@ -13,6 +13,7 @@ Endpoints (see ``docs/DESIGN.md``):
 - ``POST /api/continuations`` -> ``{"path": [...]}`` -> next squares for a move in progress
 - ``POST /api/undo``     -> take back the last move (and a computer's reply)
 - ``POST /api/position`` -> ``{"ply": n}`` -> read-only snapshot after ``n`` moves
+- ``POST /api/settings`` -> ``{"turn_limit": n | null}`` -> change the turn limit
 - ``POST /api/new``    -> fresh game; optional ``{"tolerance", "blue", "orange"}``
 
 Each colour is controlled by a human or a computer opponent (see
@@ -29,6 +30,7 @@ import json
 import math
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -40,6 +42,9 @@ from leverage.timeline import Timeline
 INDEX_HTML = Path(__file__).parent / "static" / "index.html"
 HUMAN = "human"
 """Controller key for a colour played by a person in the browser."""
+
+DEFAULT_TURN_LIMIT = 400
+"""Turn limit for games played in the browser, so computer games always end."""
 
 
 class BadRequestError(Exception):
@@ -56,7 +61,8 @@ class GameState:
     def __init__(self) -> None:
         """Start with a fresh game."""
         self._lock = threading.Lock()
-        self._timeline = Timeline(Game())
+        self._turn_limit: int | None = DEFAULT_TURN_LIMIT
+        self._timeline = Timeline(Game(GameConfig(turn_limit=self._turn_limit)))
         self._controllers: dict[Player, str] = dict.fromkeys(Player, HUMAN)
         self._opponents: dict[Player, Opponent] = {}
 
@@ -101,6 +107,27 @@ class GameState:
                 and self._game.current_player in self._opponents
             ):
                 self._timeline.undo()
+            return self._snapshot()
+
+    def settings(self, payload: Any) -> dict[str, Any]:
+        """Change settings that can apply mid-game; currently ``turn_limit``.
+
+        The new turn limit (a positive whole number, or null for none) is used
+        by the game in progress from its next move, and by later games.
+
+        Raises:
+            BadRequestError: if the turn limit is malformed.
+        """
+        if not isinstance(payload, dict) or "turn_limit" not in payload:
+            raise BadRequestError('expected a JSON object {"turn_limit": number or null}')
+        limit = payload["turn_limit"]
+        with self._lock:
+            try:
+                config = replace(self._game.config, turn_limit=limit)
+            except ValueError as exc:
+                raise BadRequestError(str(exc)) from exc
+            self._turn_limit = limit
+            self._game.config = config
             return self._snapshot()
 
     def position(self, payload: Any) -> dict[str, Any]:
@@ -188,8 +215,11 @@ class GameState:
             BadRequestError: if the payload or tolerance is malformed.
         """
         tolerance = _tolerance(payload)
+        options: dict[str, Any] = {"turn_limit": self._turn_limit}
+        if tolerance is not None:
+            options["tolerance"] = tolerance
         try:
-            game = Game() if tolerance is None else Game(GameConfig(tolerance=tolerance))
+            game = Game(GameConfig(**options))
         except ValueError as exc:  # e.g. tolerance below the engine's minimum
             raise BadRequestError(str(exc)) from exc
         controllers = {player: _controller(payload, player) for player in Player}
@@ -241,6 +271,7 @@ API_ROUTES: dict[tuple[str, str], JsonHandler] = {
     ("POST", "/api/continuations"): STATE.continuations,
     ("POST", "/api/undo"): STATE.undo,
     ("POST", "/api/position"): STATE.position,
+    ("POST", "/api/settings"): STATE.settings,
     ("POST", "/api/new"): STATE.reset,
 }
 

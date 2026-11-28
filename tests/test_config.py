@@ -43,3 +43,14 @@ def test_config_is_frozen() -> None:
     config = GameConfig()
     with pytest.raises(AttributeError):
         config.tolerance = 1.0  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("bad", [0, -3, 2.5, True])
+def test_invalid_turn_limit_rejected(bad: object) -> None:
+    with pytest.raises(ValueError, match="turn_limit"):
+        GameConfig(turn_limit=bad)  # type: ignore[arg-type]
+
+
+def test_turn_limit_defaults_to_none() -> None:
+    assert GameConfig().turn_limit is None
+    assert GameConfig(turn_limit=50).turn_limit == 50

@@ -15,6 +15,7 @@ SNAPSHOT_KEYS = {
     "safety_zones",
     "weights",
     "tolerance",
+    "turn_limit",
     "min_tolerance",
     "pieces",
     "pegs",
@@ -240,3 +241,26 @@ def test_random_playout_snapshots_stay_serialisable() -> None:
         moves = game.legal_moves()
         game.apply_move(moves[len(moves) // 2])
         json.dumps(game.to_dict())
+
+
+@pytest.mark.parametrize(
+    ("blue_pegs", "orange_pegs", "winner"),
+    [(9, 5, "blue"), (6, 6, "draw"), (5, 9, "orange")],
+)
+def test_turn_limit_decides_on_pegs(blue_pegs: int, orange_pegs: int, winner: str) -> None:
+    game = game_with(
+        (4, 6, BLUE, SMALL),
+        (4, 8, ORANGE, SMALL),
+        blue_pegs=blue_pegs,
+        orange_pegs=orange_pegs,
+        tolerance=LOOSE,
+    )
+    game.config = GameConfig(tolerance=LOOSE, turn_limit=2)
+    game.apply_move(path((4, 6), (3, 6)))  # turn 1 -> 2: still within the limit
+    over_after_first = game.is_over
+    game.apply_move(path((4, 8), (3, 8)))  # turn 2 -> 3: past it
+    assert not over_after_first
+    assert game.is_over
+    assert game.to_dict()["winner"] == winner
+    assert game.end_reason is not None
+    assert "Turn limit of 2 reached" in game.end_reason

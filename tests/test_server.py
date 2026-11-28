@@ -77,3 +77,13 @@ def test_position_is_a_read_only_view_of_the_past() -> None:
     assert state.snapshot()["plies"] == 1  # viewing changed nothing
     with pytest.raises(BadRequestError):
         state.position({"ply": 5})
+
+
+def test_turn_limit_setting_applies_now_and_to_new_games() -> None:
+    state = GameState()
+    assert state.snapshot()["turn_limit"] == 400
+    assert state.settings({"turn_limit": 30})["turn_limit"] == 30
+    assert state.reset(None)["turn_limit"] == 30
+    assert state.settings({"turn_limit": None})["turn_limit"] is None
+    with pytest.raises(BadRequestError, match="turn_limit"):
+        state.settings({"turn_limit": 0})

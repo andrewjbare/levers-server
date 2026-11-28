@@ -104,7 +104,10 @@ Checked after tilt resolution, in this order:
 2. **Invasion:** if every remaining piece of the player who just moved stands
    in the opponent's safety zone, the game ends. More pegs than the opponent →
    mover wins; equal → draw; fewer → opponent wins **[assumption]**.
-3. Otherwise the turn passes. If the next player has no legal move they pass
+3. **Turn limit** (optional, `GameConfig(turn_limit=n)`, not in the rulebook):
+   once the turn number passes `n` the game ends on pegs (more pegs wins,
+   equal is a draw). Off by default; the web app uses 400.
+4. Otherwise the turn passes. If the next player has no legal move they pass
    **[assumption]**; if neither player can move, the game ends and the player
    with more pegs wins (draw if equal).
 
@@ -158,6 +161,7 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
   "safety_zones": {"blue": [[r, c], ...], "orange": [[r, c], ...]},
   "weights": {"small": 1.0, "medium": 1.5, "large": 2.0, "peg": 1.0},
   "tolerance": 7.0,
+  "turn_limit": null,                  // or a number of turns (see Game end)
   "min_tolerance": 3.25,
   "pieces": [{"id": 0, "player": "blue", "size": "large", "row": 3, "col": 1}, ...],
   "pegs": {"blue": 9, "orange": 9},
@@ -213,6 +217,7 @@ Standard library only (`http.server`), one game in memory.
 | POST | `/api/move` | `{"path": [[r, c], ...]}` | snapshot, or 400 `{"error": "..."}` |
 | POST | `/api/continuations` | `{"path": [[r, c], ...]}` | `{"next": [[r, c], ...], "complete": bool, "captures": [[r, c], ...]}`, or 400 if the path is illegal |
 | POST | `/api/undo` | — | live snapshot after taking back the last move; against a computer, its reply is taken back too so a human is to move; 400 if nothing to undo |
+| POST | `/api/settings` | `{"turn_limit": n or null}` | live snapshot; the turn limit applies to the game in progress from its next move and to later games (web default 400); 400 if not a positive whole number |
 | POST | `/api/position` | `{"ply": n}` | read-only snapshot after `n` moves (`legal_moves` empty), for replay; 400 if out of range |
 | POST | `/api/computer-move` | — | snapshot after the computer controlling the current colour moves; 400 if a human is to move or the game is over |
 | POST | `/api/new` | optional `{"tolerance": float, "blue": ctrl, "orange": ctrl}` | snapshot of a fresh game (400 if tolerance < 3.25 or not a number); omitted → default |

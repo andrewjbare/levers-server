@@ -24,6 +24,13 @@
   header .error { min-height: 0; font-size: 0.9rem; }
   /* Top-bar buttons that open the Settings and How to play pop-ups. */
   .header-buttons { margin-left: auto; display: flex; gap: 6px; }
+  .header-buttons button { white-space: nowrap; }
+  @media (max-width: 420px) {
+    .header-buttons { gap: 4px; }
+    .header-buttons button { font-size: 0.85rem; }
+    #quick-new-game, #undo { padding: 0 8px; }
+    #undo { min-width: 4.8em; }
+  }
   .icon-button { width: 2.1em; height: 2.1em; padding: 0; font-family: var(--display); font-size: 1.1rem; }
   #quick-new-game, #undo { height: calc(2.1 * 1.1rem); padding: 0 12px; }
   dialog.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); padding: 18px 22px;
@@ -44,21 +51,24 @@
      and the desktop side column fit in the window below it, so nothing scrolls. */
   :root { --header-h: 60px; --below-header: calc(100dvh - var(--header-h) - 34px); }
 
-  /* The drawer button, its close button and its backdrop exist only on narrow screens. */
-  #panel-button, .drawer-close { display: none; }
+  /* The drawer's close button and backdrop exist only where the side panels are a drawer. */
+  .drawer-close { display: none; }
   #drawer-backdrop { display: none; position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, 0.55); }
 
-  /* Desktop: everything fits in the window. The side column is as tall as the
-     board and only the move list scrolls, so the seesaw is always in view. */
-  @media (min-width: 901px) {
+  /* Wide landscape screens: everything fits in the window. The side column is as
+     tall as the board and only the move list scrolls, so the seesaw stays in
+     view. The ☰ button hides the column to give the board the whole width. */
+  @media (min-width: 901px) and (orientation: landscape) {
     .side { height: var(--below-header); }
     .side > .panel.moves-panel { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
     #moves { flex: 1 1 auto; min-height: 0; max-height: none; }
+    .layout.side-collapsed { grid-template-columns: minmax(0, 1fr); }
+    .layout.side-collapsed .side { display: none; }
   }
 
-  /* Phones: one column, and a slim bar that stays at the top with whose turn
-     it is, the pegs, and a small balance gauge. */
-  @media (max-width: 900px) {
+  /* Phones, tablets and any portrait screen: one column, and a slim bar that
+     stays at the top with whose turn it is and a small balance gauge. */
+  @media (max-width: 900px), (orientation: portrait) {
     .layout { grid-template-columns: minmax(0, 1fr); }
     header { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: -12px -12px 10px;
              padding: 8px 12px; border-bottom: 1px solid var(--line); gap: 2px 10px; }
@@ -73,7 +83,6 @@
             transform: translateX(105%); transition: transform 0.25s ease; }
     .side.open { transform: none; box-shadow: -12px 0 30px rgba(0, 0, 0, 0.5); }
     #drawer-backdrop.open { display: block; }
-    #panel-button { display: inline-block; }
     .drawer-close { display: block; align-self: flex-end; }
   }
 
@@ -81,7 +90,10 @@
      below the top bar (it then stays centred), so it never needs scrolling. */
   #board { display: block; width: 100%; height: auto; max-height: var(--below-header);
            user-select: none; }
-  #board-wrap { position: relative; min-width: 0; }
+  /* The board sits in the middle of the space below the top bar. The inner box
+     is exactly the board's size, so the effect layer and overlays line up with it. */
+  #board-wrap { min-width: 0; min-height: var(--below-header); display: flex; align-items: center; }
+  .board-box { position: relative; width: 100%; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #fx .ripple { transform-box: fill-box; transform-origin: center; }
   #board.flipping { animation: flip-in 0.35s ease; }
@@ -173,6 +185,11 @@
         <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
       </div>
       <label><input id="pause" type="checkbox"> Pause computer players</label>
+      <div class="settings-row" style="margin-top:10px">
+        <label for="turn-limit">Turn limit</label>
+        <input id="turn-limit" type="number" min="1" step="10" placeholder="none" style="width:6em">
+      </div>
+      <div class="hint">At the limit the game is decided on pegs. Leave empty for no limit. Applies from the next move.</div>
 </dialog>
 
 <dialog id="help" class="modal" aria-labelledby="help-title">
@@ -228,6 +245,7 @@
 
 <div class="layout">
   <div id="board-wrap">
+   <div class="board-box">
     <svg id="board" aria-label="Game board"></svg>
     <!-- Short-lived effects (ripples, pieces about to vanish) sit in their own layer
          so redrawing the board never cuts them off. -->
@@ -255,6 +273,7 @@
         <button id="review">Review game</button>
       </div>
     </div>
+   </div>
   </div>
 
   <div class="side" id="side">
@@ -469,6 +488,7 @@ function fillSettings() {
   }
   $("tolerance").value = state.tolerance;
   $("tolerance").min = state.min_tolerance;
+  if (document.activeElement !== $("turn-limit")) $("turn-limit").value = live.turn_limit ?? "";
   $("min-tolerance").textContent = state.min_tolerance;
 }
 
@@ -877,7 +897,7 @@ function renderStatus() {
   const who = (p) => `${playerSpan(p)} (${escapeHtml(opponentName(controllerOf(p)))}) ${state.pegs[p]} pegs`;
   let turn = state.game_over
     ? `Game over after turn ${state.turn_number}`
-    : `Turn ${state.turn_number}: ${playerSpan(state.current_player)} to move`;
+    : `Turn ${state.turn_number}${state.turn_limit ? `/${state.turn_limit}` : ""}: ${playerSpan(state.current_player)} to move`;
   if (!state.game_over && viewPly === null && isComputerTurn()) {
     turn += $("pause").checked ? " (computers paused)" : ` (${escapeHtml(opponentName(controllerOf(state.current_player)))} is thinking…)`;
   }
@@ -1070,12 +1090,27 @@ $("board").addEventListener("click", (ev) => {
 });
 $("help-button").addEventListener("click", () => $("help").showModal());
 
-// Narrow screens: the side panels are a drawer.
+// The ☰ button: where the side panels are a drawer (narrow or portrait screens)
+// it slides them in; on wide screens it hides or shows the side column, and the
+// choice is remembered.
+const drawerLayout = window.matchMedia("(max-width: 900px), (orientation: portrait)");
 const setDrawer = (open) => {
   $("side").classList.toggle("open", open);
   $("drawer-backdrop").classList.toggle("open", open);
 };
-$("panel-button").addEventListener("click", () => setDrawer(true));
+const setSideCollapsed = (collapsed) => {
+  document.querySelector(".layout").classList.toggle("side-collapsed", collapsed);
+  localStorage.setItem("leverage.sideCollapsed", collapsed ? "1" : "0");
+  render();  // the board has a new width
+};
+$("panel-button").addEventListener("click", () => {
+  if (drawerLayout.matches) return setDrawer(true);
+  setSideCollapsed(!document.querySelector(".layout").classList.contains("side-collapsed"));
+});
+document.querySelector(".layout").classList.toggle(
+  "side-collapsed",
+  localStorage.getItem("leverage.sideCollapsed") === "1",
+);
 document.querySelector(".drawer-close").addEventListener("click", () => setDrawer(false));
 $("drawer-backdrop").addEventListener("click", () => setDrawer(false));
 
@@ -1085,6 +1120,14 @@ const syncHeaderHeight = () =>
 new ResizeObserver(syncHeaderHeight).observe(document.querySelector("header"));
 syncHeaderHeight();
 $("settings-button").addEventListener("click", () => $("settings").showModal());
+$("turn-limit").addEventListener("change", async () => {
+  const raw = $("turn-limit").value.trim();
+  const num = Number(raw);
+  // Empty means no limit; unparseable text is sent as-is so the server reports it.
+  const limit = raw === "" ? null : Number.isFinite(num) ? num : raw;
+  await load("POST", "/api/settings", { turn_limit: limit });
+  fillSettings();
+});
 // The New game screen over the board: choose players and tolerance, then start.
 // If a game is under way it warns that starting over can't be undone.
 function showNewGameScreen(show) {
