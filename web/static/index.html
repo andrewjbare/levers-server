@@ -1007,6 +1007,22 @@ async function startReplay() {
   stopReplay();
 }
 
+/** True while a live computer-vs-computer game is on screen: Play then means Pause/Resume. */
+function controlsComputerPlay() {
+  const bothComputers = ["blue", "orange"].every((p) => live.controllers[p] !== "human");
+  return viewPly === null && !replaying && bothComputers && !live.game_over;
+}
+
+/**
+ * Pause or resume the computers. Pausing is graceful: a move already being
+ * worked out still arrives and is shown, and the next one simply isn't asked
+ * for until Resume. Same switch as "Pause computer players" in the gear menu.
+ */
+function toggleComputerPause() {
+  $("pause").checked = !$("pause").checked;
+  render();
+}
+
 function stopReplay() {
   if (!replaying) return;
   replaying = false;
@@ -1026,8 +1042,17 @@ function renderHistoryControls() {
   $("undo").disabled = total === 0;
   $("first").disabled = $("prev").disabled = ply === 0;
   $("next").disabled = $("last").disabled = ply === total;
-  $("play").textContent = replaying ? "Pause" : "Play";
-  $("play").disabled = total === 0;
+  if (controlsComputerPlay()) {
+    // Computer vs computer, live: the button pauses and resumes their play.
+    const paused = $("pause").checked;
+    $("play").textContent = paused ? "Resume" : "Pause";
+    $("play").title = paused ? "Let the computers carry on" : "Stop after the move in progress";
+    $("play").disabled = false;
+  } else {
+    $("play").textContent = replaying ? "Pause" : "Play";
+    $("play").title = "Replay the game move by move";
+    $("play").disabled = total === 0;
+  }
   $("view-info").innerHTML = viewPly === null
     ? `Live game · ${total} move${total === 1 ? "" : "s"} played`
     : `<span class="viewing">Looking back: after move ${ply} of ${total}.</span> Press ⏭ or End to return.`;
@@ -1086,7 +1111,10 @@ $("first").addEventListener("click", () => navigate(0));
 $("prev").addEventListener("click", () => navigate(shownPly() - 1));
 $("next").addEventListener("click", () => navigate(shownPly() + 1));
 $("last").addEventListener("click", () => navigate(live.plies));
-$("play").addEventListener("click", () => (replaying ? stopReplay() : startReplay()));
+$("play").addEventListener("click", () => {
+  if (controlsComputerPlay()) return toggleComputerPause();
+  return replaying ? stopReplay() : startReplay();
+});
 $("scrub").addEventListener("input", (ev) => navigate(Number(ev.target.value)));
 $("moves").addEventListener("click", (ev) => {
   const entry = ev.target.closest("[data-ply]");
