@@ -10,9 +10,10 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m web.server          # http://127.0.0.1:8000
 ```
 
-Pick **Human** or a computer opponent for each colour under Settings, then
-press **New game**. Computer-vs-computer games play themselves; use the delay
-and pause controls to watch.
+Press **New game** in the top bar to choose **Human** or a computer opponent
+for each colour (and the board's tolerance), then **Start game**.
+Computer-vs-computer games play themselves; the gear menu has the computer
+delay and a pause switch for watching.
 
 Pit computer opponents against each other from the command line:
 

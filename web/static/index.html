@@ -103,6 +103,10 @@
   .board-overlay .reason { color: var(--muted); max-width: 26em; }
   .board-overlay .actions { display: flex; gap: 10px; margin-top: 6px; }
   .board-overlay.hidden { display: none; }
+  .overlay-card { background: var(--panel); border: 1px solid var(--line); padding: 18px 22px;
+                  text-align: left; width: min(360px, 100%); }
+  .overlay-card .result { font-size: 2rem; margin-bottom: 12px; }
+  .overlay-card .reason { margin-top: 10px; }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
   .error { color: var(--error); min-height: 1.2em; }
   .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
@@ -161,13 +165,6 @@
     <h2 id="settings-title">Settings</h2>
     <button class="modal-close" aria-label="Close">✕</button>
   </div>
-      <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
-      <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
-      <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.25" style="width:6em"></div>
-      <button id="new-game">New game</button>
-      <div id="settings-error" class="error" role="alert"></div>
-      <div class="hint">Players and tolerance (lower = more sensitive, minimum <span id="min-tolerance"></span>) apply to the next new game.</div>
-      <hr>
       <div class="settings-row">
         <label for="delay">Computer delay</label>
         <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
@@ -232,12 +229,19 @@
     <!-- Short-lived effects (ripples, pieces about to vanish) sit in their own layer
          so redrawing the board never cuts them off. -->
     <svg id="fx" aria-hidden="true"></svg>
-    <div id="confirm-new" class="board-overlay hidden" role="alertdialog" aria-labelledby="confirm-new-title">
-      <div class="result" id="confirm-new-title">New game?</div>
-      <div class="reason">The game in progress will be abandoned. This can't be undone.</div>
-      <div class="actions">
-        <button id="confirm-new-yes">Start new game</button>
-        <button id="confirm-new-no">Keep playing</button>
+    <div id="new-game-screen" class="board-overlay hidden" role="dialog" aria-labelledby="new-game-title">
+      <div class="overlay-card">
+        <div class="result" id="new-game-title">New game</div>
+        <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
+        <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
+        <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.25" style="width:6em"></div>
+        <div class="hint">Lower tolerance makes the board more sensitive (minimum <span id="min-tolerance"></span>).</div>
+        <div id="abandon-warning" class="reason">The game in progress will be abandoned. This can't be undone.</div>
+        <div id="new-game-error" class="error" role="alert"></div>
+        <div class="actions">
+          <button id="new-game-start">Start game</button>
+          <button id="new-game-cancel">Cancel</button>
+        </div>
       </div>
     </div>
     <div id="end-screen" class="board-overlay hidden">
@@ -419,8 +423,8 @@ async function newGame() {
   endScreenDismissed = false;
   const ok = await load("POST", "/api/new", body);
   fillSettings();
-  $("settings-error").textContent = ok ? "" : $("error").textContent;
-  if (ok) $("settings").close();
+  $("new-game-error").textContent = ok ? "" : $("error").textContent;
+  if (ok) showNewGameScreen(false);
 }
 
 // ---- computer players --------------------------------------------------------
@@ -1056,24 +1060,26 @@ const syncHeaderHeight = () =>
 new ResizeObserver(syncHeaderHeight).observe(document.querySelector("header"));
 syncHeaderHeight();
 $("settings-button").addEventListener("click", () => $("settings").showModal());
-// Starting over can't be undone, so if a game is under way ask first, over the board.
-const showConfirmNew = (show) => $("confirm-new").classList.toggle("hidden", !show);
-$("quick-new-game").addEventListener("click", () => {
-  const underway = live && live.plies > 0 && !live.game_over;
-  if (!underway) return newGame();
-  showConfirmNew(true);
-  $("confirm-new-no").focus();
-});
-$("confirm-new-yes").addEventListener("click", () => {
-  showConfirmNew(false);
-  newGame();
-});
-$("confirm-new-no").addEventListener("click", () => showConfirmNew(false));
+// The New game screen over the board: choose players and tolerance, then start.
+// If a game is under way it warns that starting over can't be undone.
+function showNewGameScreen(show) {
+  if (show) {
+    fillSettings();  // start from the current game's players and tolerance
+    const underway = live && live.plies > 0 && !live.game_over;
+    $("abandon-warning").classList.toggle("hidden", !underway);
+    $("new-game-cancel").textContent = underway ? "Keep playing" : "Cancel";
+    $("new-game-error").textContent = "";
+  }
+  $("new-game-screen").classList.toggle("hidden", !show);
+  if (show) $("new-game-start").focus();
+}
+$("quick-new-game").addEventListener("click", () => showNewGameScreen(true));
+$("new-game-start").addEventListener("click", newGame);
+$("new-game-cancel").addEventListener("click", () => showNewGameScreen(false));
 for (const dialog of document.querySelectorAll("dialog.modal")) {
   dialog.querySelector(".modal-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });  // click outside
 }
-$("new-game").addEventListener("click", newGame);
 $("pause").addEventListener("change", render);
 $("undo").addEventListener("click", undo);
 $("first").addEventListener("click", () => navigate(0));
@@ -1093,7 +1099,7 @@ $("review").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
-    if (!$("confirm-new").classList.contains("hidden")) return showConfirmNew(false);
+    if (!$("new-game-screen").classList.contains("hidden")) return showNewGameScreen(false);
     if ($("side").classList.contains("open")) return setDrawer(false);
     return cancelMove();
   }
