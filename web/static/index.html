@@ -40,10 +40,18 @@
   .layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
             align-items: start; max-width: 1280px; margin: 0 auto; }
 
+  /* --header-h is the top bar's measured height (set by the script); the board
+     and the desktop side column fit in the window below it, so nothing scrolls. */
+  :root { --header-h: 60px; --below-header: calc(100dvh - var(--header-h) - 34px); }
+
+  /* The drawer button, its close button and its backdrop exist only on narrow screens. */
+  #panel-button, .drawer-close { display: none; }
+  #drawer-backdrop { display: none; position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, 0.55); }
+
   /* Desktop: everything fits in the window. The side column is as tall as the
      board and only the move list scrolls, so the seesaw is always in view. */
   @media (min-width: 901px) {
-    .side { height: calc(100vh - 80px); }
+    .side { height: var(--below-header); }
     .side > .panel.moves-panel { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
     #moves { flex: 1 1 auto; min-height: 0; max-height: none; }
   }
@@ -57,13 +65,22 @@
     h1 { font-size: 1.35rem; }
     #status .detail { display: none; }
     #mini-balance { display: block; flex: 1 1 140px; max-width: 220px; height: 22px; }
+
+    /* iPad and phones: the Balance and Moves panels slide in from the right
+       when the ☰ button is pressed, instead of sitting below the board. */
+    .side { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(420px, 92vw);
+            padding: 12px; background: var(--bg); border-left: 1px solid var(--line); overflow-y: auto;
+            transform: translateX(105%); transition: transform 0.25s ease; }
+    .side.open { transform: none; box-shadow: -12px 0 30px rgba(0, 0, 0, 0.5); }
+    #drawer-backdrop.open { display: block; }
+    #panel-button { display: inline-block; }
+    .drawer-close { display: block; align-self: flex-end; }
   }
 
-  /* The board fills its column's width, but never grows taller than the window
-     (it then stays centred in the column). On phones it may scroll. */
-  #board { display: block; width: 100%; height: auto; max-height: calc(100vh - 70px);
+  /* The board fills its column's width but never grows taller than the space
+     below the top bar (it then stays centred), so it never needs scrolling. */
+  #board { display: block; width: 100%; height: auto; max-height: var(--below-header);
            user-select: none; }
-  @media (max-width: 900px) { #board { max-height: none; } }
   #board-wrap { position: relative; min-width: 0; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #fx .ripple { transform-box: fill-box; transform-origin: center; }
@@ -129,11 +146,14 @@
   <svg id="mini-balance" viewBox="0 0 220 22" aria-label="Balance"></svg>
   <div id="error" class="error" role="alert"></div>
   <div class="header-buttons">
+    <button id="panel-button" class="icon-button" title="Balance and moves" aria-label="Balance and moves">☰</button>
     <button id="quick-new-game" title="Start a new game with the current settings">New game</button>
     <button id="settings-button" class="icon-button" title="Settings" aria-label="Settings">&#x2699;&#xFE0E;</button>
     <button id="help-button" class="icon-button" title="Rules and how to play" aria-label="Rules and how to play">?</button>
   </div>
 </header>
+
+<div id="drawer-backdrop"></div>
 
 <dialog id="settings" class="modal" aria-labelledby="settings-title">
   <div class="modal-head">
@@ -221,7 +241,8 @@
     </div>
   </div>
 
-  <div class="side">
+  <div class="side" id="side">
+    <button class="drawer-close icon-button" aria-label="Close">✕</button>
     <div class="panel">
       <h2>Balance</h2>
       <svg id="sideview" viewBox="0 20 320 125" aria-label="Side view of the seesaw"></svg>
@@ -1010,6 +1031,21 @@ $("board").addEventListener("click", (ev) => {
   if (cell) onSquareClick(Number(cell.dataset.r), Number(cell.dataset.c));
 });
 $("help-button").addEventListener("click", () => $("help").showModal());
+
+// Narrow screens: the side panels are a drawer.
+const setDrawer = (open) => {
+  $("side").classList.toggle("open", open);
+  $("drawer-backdrop").classList.toggle("open", open);
+};
+$("panel-button").addEventListener("click", () => setDrawer(true));
+document.querySelector(".drawer-close").addEventListener("click", () => setDrawer(false));
+$("drawer-backdrop").addEventListener("click", () => setDrawer(false));
+
+// Keep --header-h equal to the top bar's real height (it wraps on narrow screens).
+const syncHeaderHeight = () =>
+  document.documentElement.style.setProperty("--header-h", `${document.querySelector("header").offsetHeight}px`);
+new ResizeObserver(syncHeaderHeight).observe(document.querySelector("header"));
+syncHeaderHeight();
 $("settings-button").addEventListener("click", () => $("settings").showModal());
 $("quick-new-game").addEventListener("click", () => {
   // Starting over can't be undone, so check first if a game is under way.
@@ -1039,7 +1075,10 @@ $("review").addEventListener("click", () => {
   render();
 });
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") return cancelMove();
+  if (ev.key === "Escape") {
+    if ($("side").classList.contains("open")) return setDrawer(false);
+    return cancelMove();
+  }
   const inField = ev.target instanceof Element && ev.target.matches("input, select");
   if (!live || inField) return;  // fields (and the slider) keep their own keys
   const step = { ArrowLeft: shownPly() - 1, ArrowRight: shownPly() + 1, Home: 0, End: live.plies }[ev.key];
