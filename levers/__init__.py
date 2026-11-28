@@ -1,4 +1,4 @@
-"""Levers: the 1983 two-player seesaw strategy board game.
+"""Levers: a two-player seesaw strategy board game.
 
 The public API (see docs/DESIGN.md) is re-exported here::
 

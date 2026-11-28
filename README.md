@@ -1,7 +1,8 @@
 # Levers
 
-A Python engine and browser UI for *Levers* (Milton Bradley, 1983), a
-two-player strategy game played on a seesaw board.
+A Python engine and browser UI for *Levers*, a two-player strategy game played
+on a seesaw board. Its rules are adapted from a 1983 board game's rulebook
+(`levers.pdf`).
 
 ## Run
 

@@ -1,9 +1,9 @@
 # Levers engine — design contract
 
 This document is the single source of truth shared by the game representation
-(`levers/` package) and the web UI (`web/`). Rules come from the 1983 Milton
-Bradley rulebook (`levers.pdf`); interpretations of ambiguous points are
-marked **[assumption]**.
+(`levers/` package) and the web UI (`web/`). Rules are adapted from a
+1983 board game's rulebook (`levers.pdf`); interpretations of ambiguous points
+are marked **[assumption]**.
 
 ## Board geometry
 
