@@ -1,17 +1,20 @@
 """Computer opponents, the registry and the match runner."""
 
+import random
+
 import pytest
 
 from leverage.game import Game
-from leverage.geometry import Square
+from leverage.geometry import SAFETY_ZONES, Square
 from leverage.match import play_match
 from leverage.opponents import OPPONENTS, create_opponent, describe_opponents
 from leverage.opponents.advancer import AdvancerOpponent
-from leverage.opponents.deep_search import DeepSearchOpponent
+from leverage.opponents.deep_search import DeepSearchOpponent, SearchPosition
+from leverage.opponents.invader import InvaderOpponent
 from leverage.opponents.lookahead import LookaheadOpponent
 from leverage.opponents.max_torque import MaxTorqueOpponent
 from leverage.opponents.random_mover import RandomOpponent
-from leverage.opponents.scoring import torque_change
+from leverage.opponents.scoring import score_for, torque_change
 from leverage.pieces import Player
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with
 
@@ -141,3 +144,38 @@ def test_torque_change_matches_a_full_recount() -> None:
         after = game.copy()
         after.apply_move(legal.move)
         assert game.torque() + torque_change(game.board, legal, game.config) == after.torque()
+
+
+def test_invader_progress_bookkeeping_matches_a_recount() -> None:
+    invader = InvaderOpponent(seed=0)
+    rng = random.Random(4)
+    game = Game()
+    progress = invader._root_features(game)
+    for _ in range(80):
+        if game.is_over:
+            break
+        legal = rng.choice(game.legal_move_outcomes())
+        node = SearchPosition(game.board, game.torque(), game.current_player, progress)
+        progress = invader._features_after(node, legal)
+        game.apply_move(legal.move)
+        assert progress == invader._root_features(game)
+
+
+def test_invader_steps_into_the_zone_when_ahead() -> None:
+    # Blue leads on pegs. Stepping the small from i9 to h10 (inside Orange's
+    # zone) or to i10 shifts the same weight; only Invader cares which.
+    for seed in range(5):
+        game = game_with((8, 9, BLUE, SMALL), (0, 1, ORANGE, SMALL), orange_pegs=5, tolerance=100.0)
+        invader = InvaderOpponent(seed=seed)
+        invader.time_limit = 0.3
+        move = invader.choose_move(game)
+        assert move.destination in SAFETY_ZONES[ORANGE]
+
+
+def test_invader_scores_like_deep_search_when_pegs_are_level() -> None:
+    invader = InvaderOpponent(seed=0)
+    pegs = {BLUE: 7, ORANGE: 7}
+    progress = {BLUE: 40.0, ORANGE: 12.0}
+    assert invader._evaluate(BLUE, pegs, 3.0, progress) == score_for(BLUE, pegs, 3.0)
+    ahead = {BLUE: 8, ORANGE: 7}
+    assert invader._evaluate(BLUE, ahead, 3.0, progress) == score_for(BLUE, ahead, 3.0) + 40.0

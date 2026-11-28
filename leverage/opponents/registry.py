@@ -14,11 +14,13 @@ from types import MappingProxyType
 from leverage.opponents.advancer import AdvancerOpponent
 from leverage.opponents.base import Opponent
 from leverage.opponents.deep_search import DeepSearchOpponent
+from leverage.opponents.invader import InvaderOpponent
 from leverage.opponents.lookahead import LookaheadOpponent
 from leverage.opponents.max_torque import MaxTorqueOpponent
 from leverage.opponents.random_mover import RandomOpponent
 
 OPPONENT_CLASSES: tuple[type[Opponent], ...] = (
+    InvaderOpponent,
     DeepSearchOpponent,
     LookaheadOpponent,
     MaxTorqueOpponent,

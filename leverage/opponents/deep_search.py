@@ -35,7 +35,7 @@ wandering.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from leverage.balance import settle
 from leverage.board import Board
@@ -61,13 +61,18 @@ class _OutOfTimeError(Exception):
     """Raised inside the search when the time limit is reached."""
 
 
+Features = dict[Player, float]
+"""Extra per-player numbers a subclass tracks through the search (none here)."""
+
+
 @dataclass
-class _Position:
+class SearchPosition:
     """What the search needs to know about a position."""
 
     board: Board
     torque: float
     to_move: Player
+    features: Features = field(default_factory=dict)
 
     def pegs(self) -> dict[Player, int]:
         return {player: self.board.pegs(player) for player in Player}
@@ -91,7 +96,9 @@ class DeepSearchOpponent(Opponent):
         """Return the best move found by the deepest search finished in time."""
         self._deadline = time.monotonic() + self.time_limit
         self._config = game.config
-        root = _Position(game.board, game.torque(), game.current_player)
+        root = SearchPosition(
+            game.board, game.torque(), game.current_player, self._root_features(game)
+        )
 
         candidates = game.legal_move_outcomes()
         self.rng.shuffle(candidates)  # so ties are broken at random
@@ -114,7 +121,7 @@ class DeepSearchOpponent(Opponent):
     # The search
 
     def _search_root(
-        self, root: _Position, candidates: list[LegalMove], depth: int
+        self, root: SearchPosition, candidates: list[LegalMove], depth: int
     ) -> tuple[LegalMove, float]:
         """Best root move and its score when searching ``depth`` moves deep."""
         best, best_score = candidates[0], -float("inf")
@@ -129,14 +136,14 @@ class DeepSearchOpponent(Opponent):
         return best, best_score
 
     def _negamax(
-        self, node: _Position, depth: int, alpha: float, beta: float, ply: int, extensions: int
+        self, node: SearchPosition, depth: int, alpha: float, beta: float, ply: int, extensions: int
     ) -> float:
         """Score of ``node`` for the player to move, searching ``depth`` more moves."""
         if time.monotonic() > self._deadline:
             raise _OutOfTimeError
         moves = legal_moves(node.board, node.to_move)
         if not moves:  # has to pass; rare, so just score the position as it stands
-            return score_for(node.to_move, node.pegs(), node.torque)
+            return self._evaluate(node.to_move, node.pegs(), node.torque, node.features)
         best = -float("inf")
         for legal in self._order(node, moves):
             score = self._score_move(node, legal, depth, alpha, beta, ply, extensions)
@@ -148,7 +155,7 @@ class DeepSearchOpponent(Opponent):
 
     def _score_move(
         self,
-        node: _Position,
+        node: SearchPosition,
         legal: LegalMove,
         depth: int,
         alpha: float,
@@ -179,9 +186,10 @@ class DeepSearchOpponent(Opponent):
         if remaining == 0 and volatile and extensions > 0:
             remaining, extensions = 1, extensions - 1  # let the opponent answer it
 
+        features = self._features_after(node, legal)
         might_invade = legal.move.destination in SAFETY_ZONES[mover.opponent]
         if remaining == 0 and not might_invade:
-            return score_for(mover, pegs, new_torque)  # leaf: no board needed
+            return self._evaluate(mover, pegs, new_torque, features)  # leaf: no board needed
 
         board = node.board.copy()
         apply_path(board, mover, legal.move)
@@ -191,14 +199,31 @@ class DeepSearchOpponent(Opponent):
             ahead = pegs[mover] - pegs[mover.opponent]
             return 0.0 if ahead == 0 else _win_or_loss(ahead > 0, ply)
         if remaining == 0:
-            return score_for(mover, pegs, new_torque)
+            return self._evaluate(mover, pegs, new_torque, features)
 
-        child = _Position(board, new_torque, mover.opponent)
+        child = SearchPosition(board, new_torque, mover.opponent, features)
         return -self._negamax(child, remaining, -beta, -alpha, ply + 1, extensions)
+
+    # Hooks for variants (see invader.py). Deep Search itself tracks no
+    # features and scores positions exactly like Lookahead.
+
+    def _root_features(self, game: Game) -> Features:
+        """Features of the position the search starts from."""
+        return {}
+
+    def _features_after(self, node: SearchPosition, legal: LegalMove) -> Features:
+        """Features after ``legal`` is played from ``node`` (worked out without a board)."""
+        return node.features
+
+    def _evaluate(
+        self, player: Player, pegs: dict[Player, int], settled_torque: float, features: Features
+    ) -> float:
+        """Score of an unfinished position for ``player``."""
+        return score_for(player, pegs, settled_torque)
 
     # Move ordering
 
-    def _order(self, node: _Position, moves: list[LegalMove]) -> list[LegalMove]:
+    def _order(self, node: SearchPosition, moves: list[LegalMove]) -> list[LegalMove]:
         """Most promising first: the biggest push toward the opponent, captures included."""
         sign = downhill_sign(node.to_move)
         return sorted(
