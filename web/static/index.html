@@ -25,7 +25,7 @@
   /* Top-bar buttons that open the Settings and How to play pop-ups. */
   .header-buttons { margin-left: auto; display: flex; gap: 6px; }
   .icon-button { width: 2.1em; height: 2.1em; padding: 0; font-family: var(--display); font-size: 1.1rem; }
-  #quick-new-game { height: calc(2.1 * 1.1rem); padding: 0 12px; }
+  #quick-new-game, #undo { height: calc(2.1 * 1.1rem); padding: 0 12px; }
   dialog.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); padding: 18px 22px;
                  max-width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; }
   dialog.modal::backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -131,7 +131,7 @@
   #moves .shown { outline: 1px solid var(--ink); outline-offset: 1px; } /* the move just before it */
   .history-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .history-row button, .history-row select { padding: 6px 8px; }  /* keep the whole row on one line */
-  #undo { min-width: 4.9em; }  /* fits "Undo", "Pause" and "Resume" without the row shifting */
+  #undo { min-width: 5.6em; }  /* fits "Undo", "Pause" and "Resume" without the top bar shifting */
   #scrub { width: 100%; margin: 8px 0 2px; accent-color: var(--ink); }
   button:disabled { opacity: 0.4; cursor: default; }
   .viewing { color: var(--orange); }
@@ -154,6 +154,7 @@
   <div id="error" class="error" role="alert"></div>
   <div class="header-buttons">
     <button id="panel-button" class="icon-button" title="Balance and moves" aria-label="Balance and moves">☰</button>
+    <button id="undo" title="Take back the last move">Undo</button>
     <button id="quick-new-game" title="Start a new game with the current settings">New game</button>
     <button id="settings-button" class="icon-button" title="Settings" aria-label="Settings">&#x2699;&#xFE0E;</button>
     <button id="help-button" class="icon-button" title="Rules and how to play" aria-label="Rules and how to play">?</button>
@@ -266,7 +267,6 @@
     <div class="panel moves-panel">
       <h2>Moves</h2>
       <div class="history-row">
-        <button id="undo" title="Take back the last move">Undo</button>
         <button id="first" title="Go to the start (Home)">⏮</button>
         <button id="prev" title="Back one move (←)">◀</button>
         <button id="next" title="Forward one move (→)">▶</button>
