@@ -21,6 +21,19 @@
   h1 { margin: 0; font-family: var(--display); font-size: 2rem; font-weight: 500; letter-spacing: 0.06em; }
   #status { font-size: 1rem; }
   #mini-balance { display: none; }
+  header .error { min-height: 0; font-size: 0.9rem; }
+  /* Top-bar buttons that open the Settings and How to play pop-ups. */
+  .header-buttons { margin-left: auto; display: flex; gap: 6px; }
+  .icon-button { width: 2.1em; height: 2.1em; padding: 0; font-family: var(--display); font-size: 1.1rem; }
+  dialog.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); padding: 18px 22px;
+                 max-width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; }
+  dialog.modal::backdrop { background: rgba(0, 0, 0, 0.6); }
+  dialog.modal h2 { margin: 0 0 10px; font-family: var(--display); font-weight: 500; letter-spacing: 0.05em; }
+  dialog.modal h3 { margin: 16px 0 4px; font-family: var(--display); font-weight: 500; font-variant: small-caps;
+                    letter-spacing: 0.05em; }
+  dialog.modal ul { margin: 0; padding-left: 1.2em; line-height: 1.45; }
+  dialog.modal li { margin: 3px 0; }
+  .modal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 
   /* Board on the left, panels on the right; stacked on narrow screens. */
   .layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
@@ -30,7 +43,7 @@
      board and only the move list scrolls, so the seesaw is always in view. */
   @media (min-width: 901px) {
     .side { height: calc(100vh - 80px); }
-    .moves-panel { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+    .side > .panel.moves-panel { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
     #moves { flex: 1 1 auto; min-height: 0; max-height: none; }
   }
 
@@ -59,10 +72,8 @@
   .side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .side > .panel { flex: 0 0 auto; }
   .panel { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; }
-  .panel h2, .panel summary { margin: 0 0 6px; font-family: var(--display); font-size: 1.1rem;
+  .panel h2 { margin: 0 0 6px; font-family: var(--display); font-size: 1.1rem;
                               font-weight: 500; letter-spacing: 0.05em; font-variant: small-caps; }
-  .panel summary { cursor: pointer; }
-  details.panel:not([open]) summary { margin-bottom: 0; }
   .blue { color: var(--blue); font-weight: 600; }
   .orange { color: var(--orange); font-weight: 600; }
   /* End of game: the board dims and the result appears over it. */
@@ -115,7 +126,82 @@
   <h1>Leverage</h1>
   <div id="status"></div>
   <svg id="mini-balance" viewBox="0 0 220 22" aria-label="Balance"></svg>
+  <div id="error" class="error" role="alert"></div>
+  <div class="header-buttons">
+    <button id="settings-button" class="icon-button" title="Settings" aria-label="Settings">&#x2699;&#xFE0E;</button>
+    <button id="help-button" class="icon-button" title="Rules and how to play" aria-label="Rules and how to play">?</button>
+  </div>
 </header>
+
+<dialog id="settings" class="modal" aria-labelledby="settings-title">
+  <div class="modal-head">
+    <h2 id="settings-title">Settings</h2>
+    <button class="modal-close" aria-label="Close">✕</button>
+  </div>
+      <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
+      <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
+      <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.25" style="width:6em"></div>
+      <button id="new-game">New game</button>
+      <div id="settings-error" class="error" role="alert"></div>
+      <div class="hint">Players and tolerance (lower = more sensitive, minimum <span id="min-tolerance"></span>) apply to the next new game.</div>
+      <hr>
+      <div class="settings-row">
+        <label for="delay">Computer delay</label>
+        <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
+      </div>
+      <label><input id="pause" type="checkbox"> Pause computer players</label>
+</dialog>
+
+<dialog id="help" class="modal" aria-labelledby="help-title">
+  <div class="modal-head">
+    <h2 id="help-title">How to play</h2>
+    <button class="modal-close" aria-label="Close">✕</button>
+  </div>
+
+  <h3>Moving</h3>
+  <ul>
+    <li>Click one of your pieces (they have a green ring), then click where it should go.</li>
+    <li>For a jump chain, keep clicking each square the piece lands on.</li>
+    <li>The piece waits there with a pulsing ring: click it again to confirm the move.</li>
+    <li>Click anywhere else, or press Esc, to cancel and put it back.</li>
+  </ul>
+
+  <h3>Rules</h3>
+  <ul>
+    <li>Each turn, move one of your pieces one square in any direction, or jump over any
+      adjacent piece (yours or the opponent's) to the empty square beyond. Jumps may be
+      chained, in any directions, back and forth as often as you like.</li>
+    <li>Small and medium pieces capture an opponent's medium or large piece by jumping it,
+      unless it stands in a safety zone (the shaded areas). Small pieces can't be captured;
+      large pieces never capture. A captured piece leaves the board at once.</li>
+    <li>The board is a seesaw balanced between ranks 6 and 7 (the dashed line). Weight
+      times distance from the middle decides which end goes down.</li>
+    <li>Whoever's end tips down removes scoring pegs until the board is level again, no
+      matter who moved. Tip down with no pegs left and you lose.</li>
+    <li>If every one of your remaining pieces stands in the opponent's safety zone, the game
+      ends: more pegs wins, equal pegs is a draw.</li>
+  </ul>
+
+  <h3>Reading the board</h3>
+  <ul>
+    <li>Squares are named like chess, Blue as White: files a–i, ranks 1–12 counting from
+      Blue's end.</li>
+    <li>The grey dashed trail is the last move. The seesaw and gauge show the balance; the
+      green band is "level".</li>
+    <li>Pieces: small is plain, medium has a light centre, large has a light ring around a
+      coloured centre. Grey pegs weigh the same as a small piece.</li>
+  </ul>
+
+  <h3>Move list</h3>
+  <ul>
+    <li>Moves list the squares visited; <b>x</b> marks a hop that captured.</li>
+    <li><b>B</b> / <b>O</b>: Blue's / Orange's end tipped down (one letter per peg lost).
+      <b>#</b>: the game ended. <b>--</b>: a pass.</li>
+    <li>The small grey number is how hard the move tipped the board before any pegs came off
+      (+ pushes Orange's end down).</li>
+    <li>Click a move, drag the slider, or use ← → Home End to look back; Play replays the game.</li>
+  </ul>
+</dialog>
 
 <div class="layout">
   <div id="board-wrap">
@@ -139,14 +225,6 @@
       <svg id="sideview" viewBox="0 20 320 125" aria-label="Side view of the seesaw"></svg>
       <div id="balance"></div>
     </div>
-    <div class="panel">
-      <h2>Move</h2>
-      <div id="move-info"></div>
-      <div style="margin-top:6px">
-        <button id="cancel" class="hidden">Cancel (Esc)</button>
-      </div>
-      <div id="error" class="error"></div>
-    </div>
     <div class="panel moves-panel">
       <h2>Moves</h2>
       <div class="history-row">
@@ -168,20 +246,6 @@
       <div id="moves"></div>
       <ul id="events" class="log"></ul>
     </div>
-    <details class="panel" open>
-      <summary>Settings</summary>
-      <div class="settings-row"><label for="ctrl-blue" class="blue">Blue</label><select id="ctrl-blue"></select></div>
-      <div class="settings-row"><label for="ctrl-orange" class="orange">Orange</label><select id="ctrl-orange"></select></div>
-      <div class="settings-row"><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="0.25" style="width:6em"></div>
-      <button id="new-game">New game</button>
-      <div class="hint">Players and tolerance (lower = more sensitive, minimum <span id="min-tolerance"></span>) apply to the next new game.</div>
-      <hr>
-      <div class="settings-row">
-        <label for="delay">Computer delay</label>
-        <input id="delay" type="number" min="0" step="100" value="600" style="width:6em"> ms
-      </div>
-      <label><input id="pause" type="checkbox"> Pause computer players</label>
-    </details>
   </div>
 </div>
 
@@ -321,8 +385,10 @@ async function newGame() {
   clearTimeout(computerTimer);
   stopReplay();
   endScreenDismissed = false;
-  await load("POST", "/api/new", body);
+  const ok = await load("POST", "/api/new", body);
   fillSettings();
+  $("settings-error").textContent = ok ? "" : $("error").textContent;
+  if (ok) $("settings").close();
 }
 
 // ---- computer players --------------------------------------------------------
@@ -533,7 +599,6 @@ function render() {
   renderBoard();
   renderSideView();
   renderStatus();
-  renderMoveInfo();
   renderHistoryControls();
   scheduleComputerMove();
 }
@@ -768,9 +833,12 @@ function renderSideView() {
 
 function renderStatus() {
   const who = (p) => `${playerSpan(p)} (${escapeHtml(opponentName(controllerOf(p)))}) ${state.pegs[p]} pegs`;
-  const turn = state.game_over
+  let turn = state.game_over
     ? `Game over after turn ${state.turn_number}`
     : `Turn ${state.turn_number}: ${playerSpan(state.current_player)} to move`;
+  if (!state.game_over && viewPly === null && isComputerTurn()) {
+    turn += $("pause").checked ? " (computers paused)" : ` (${escapeHtml(opponentName(controllerOf(state.current_player)))} is thinking…)`;
+  }
   $("status").innerHTML = `${turn}<span class="detail"> · ${who("blue")} · ${who("orange")}</span>`;
   renderMoves();
   $("events").innerHTML = state.last_events.map((e) => `<li>${escapeHtml(e)}</li>`).join("");
@@ -925,26 +993,6 @@ function renderHistoryControls() {
     : `<span class="viewing">Looking back: after move ${ply} of ${total}.</span> Press ⏭ or End to return.`;
 }
 
-function renderMoveInfo() {
-  $("cancel").classList.toggle("hidden", path.length === 0);
-  let text;
-  if (state.game_over) text = "Start a new game to play again.";
-  else if (isComputerTurn())
-    text = $("pause").checked
-      ? "Computer players are paused."
-      : `${opponentName(controllerOf(state.current_player))} is thinking…`;
-  else if (path.length === 0) text = "Click one of your highlighted pieces.";
-  else if (path.length === 1)
-    text = `${squareName(path[0])} selected. Click where you want it to go, or anywhere else to put it down.`;
-  else {
-    const more = nextSquares().size > 0 ? " Click another square to keep jumping," : "";
-    text = `${path.map(squareName).join(" ")}.${more} Click the piece to confirm, or anywhere else (or Esc) to cancel.`;
-  }
-  const caps = knownCaptures().length;
-  if (caps) text += ` Captured ${caps} piece${caps > 1 ? "s" : ""} so far.`;
-  $("move-info").textContent = text;
-}
-
 function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 }
@@ -955,7 +1003,12 @@ $("board").addEventListener("click", (ev) => {
   const cell = ev.target.closest("[data-r]");
   if (cell) onSquareClick(Number(cell.dataset.r), Number(cell.dataset.c));
 });
-$("cancel").addEventListener("click", cancelMove);
+$("help-button").addEventListener("click", () => $("help").showModal());
+$("settings-button").addEventListener("click", () => $("settings").showModal());
+for (const dialog of document.querySelectorAll("dialog.modal")) {
+  dialog.querySelector(".modal-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });  // click outside
+}
 $("new-game").addEventListener("click", newGame);
 $("pause").addEventListener("change", render);
 $("undo").addEventListener("click", undo);
