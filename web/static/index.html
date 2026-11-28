@@ -130,6 +130,8 @@
   #moves .future { color: var(--muted); opacity: 0.5; }        /* after the position being viewed */
   #moves .shown { outline: 1px solid var(--ink); outline-offset: 1px; } /* the move just before it */
   .history-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .history-row button, .history-row select { padding: 6px 8px; }  /* keep the whole row on one line */
+  #undo { min-width: 4.9em; }  /* fits "Undo", "Pause" and "Resume" without the row shifting */
   #scrub { width: 100%; margin: 8px 0 2px; accent-color: var(--ink); }
   button:disabled { opacity: 0.4; cursor: default; }
   .viewing { color: var(--orange); }
@@ -1007,11 +1009,8 @@ async function startReplay() {
   stopReplay();
 }
 
-/** True while a live computer-vs-computer game is on screen: Play then means Pause/Resume. */
-function controlsComputerPlay() {
-  const bothComputers = ["blue", "orange"].every((p) => live.controllers[p] !== "human");
-  return viewPly === null && !replaying && bothComputers && !live.game_over;
-}
+/** True when both colours are computer players (the Undo button then pauses them). */
+const computersOnly = () => ["blue", "orange"].every((p) => live.controllers[p] !== "human");
 
 /**
  * Pause or resume the computers. Pausing is graceful: a move already being
@@ -1039,20 +1038,21 @@ function renderHistoryControls() {
   const ply = shownPly(), total = live.plies;
   $("scrub").max = total;
   $("scrub").value = ply;
-  $("undo").disabled = total === 0;
+  if (computersOnly()) {
+    // Two computers playing: Undo is no use, so the button pauses and resumes them.
+    const paused = $("pause").checked;
+    $("undo").textContent = paused ? "Resume" : "Pause";
+    $("undo").title = paused ? "Let the computers carry on" : "Stop after the move in progress";
+    $("undo").disabled = live.game_over;
+  } else {
+    $("undo").textContent = "Undo";
+    $("undo").title = "Take back the last move";
+    $("undo").disabled = total === 0;
+  }
   $("first").disabled = $("prev").disabled = ply === 0;
   $("next").disabled = $("last").disabled = ply === total;
-  if (controlsComputerPlay()) {
-    // Computer vs computer, live: the button pauses and resumes their play.
-    const paused = $("pause").checked;
-    $("play").textContent = paused ? "Resume" : "Pause";
-    $("play").title = paused ? "Let the computers carry on" : "Stop after the move in progress";
-    $("play").disabled = false;
-  } else {
-    $("play").textContent = replaying ? "Pause" : "Play";
-    $("play").title = "Replay the game move by move";
-    $("play").disabled = total === 0;
-  }
+  $("play").textContent = replaying ? "Pause" : "Play";
+  $("play").disabled = total === 0;
   $("view-info").innerHTML = viewPly === null
     ? `Live game · ${total} move${total === 1 ? "" : "s"} played`
     : `<span class="viewing">Looking back: after move ${ply} of ${total}.</span> Press ⏭ or End to return.`;
@@ -1106,15 +1106,12 @@ for (const dialog of document.querySelectorAll("dialog.modal")) {
   dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });  // click outside
 }
 $("pause").addEventListener("change", render);
-$("undo").addEventListener("click", undo);
+$("undo").addEventListener("click", () => (computersOnly() ? toggleComputerPause() : undo()));
 $("first").addEventListener("click", () => navigate(0));
 $("prev").addEventListener("click", () => navigate(shownPly() - 1));
 $("next").addEventListener("click", () => navigate(shownPly() + 1));
 $("last").addEventListener("click", () => navigate(live.plies));
-$("play").addEventListener("click", () => {
-  if (controlsComputerPlay()) return toggleComputerPause();
-  return replaying ? stopReplay() : startReplay();
-});
+$("play").addEventListener("click", () => (replaying ? stopReplay() : startReplay()));
 $("scrub").addEventListener("input", (ev) => navigate(Number(ev.target.value)));
 $("moves").addEventListener("click", (ev) => {
   const entry = ev.target.closest("[data-ply]");
