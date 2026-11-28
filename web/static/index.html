@@ -25,6 +25,7 @@
   /* Top-bar buttons that open the Settings and How to play pop-ups. */
   .header-buttons { margin-left: auto; display: flex; gap: 6px; }
   .icon-button { width: 2.1em; height: 2.1em; padding: 0; font-family: var(--display); font-size: 1.1rem; }
+  #quick-new-game { height: calc(2.1 * 1.1rem); padding: 0 12px; }
   dialog.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); padding: 18px 22px;
                  max-width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; }
   dialog.modal::backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -128,6 +129,7 @@
   <svg id="mini-balance" viewBox="0 0 220 22" aria-label="Balance"></svg>
   <div id="error" class="error" role="alert"></div>
   <div class="header-buttons">
+    <button id="quick-new-game" title="Start a new game with the current settings">New game</button>
     <button id="settings-button" class="icon-button" title="Settings" aria-label="Settings">&#x2699;&#xFE0E;</button>
     <button id="help-button" class="icon-button" title="Rules and how to play" aria-label="Rules and how to play">?</button>
   </div>
@@ -671,8 +673,8 @@ function renderBoard() {
     <!-- Pieces and marks ignore the pointer so a click anywhere on a square reaches it. -->
     <g pointer-events="none">${ghostTrail()}${tokens}${marks}</g>
     ${coordinateLabels(boardH)}
-    ${trayHalf(other(viewer), BY, boardH / 2)}
-    ${trayHalf(viewer, BY + boardH / 2, boardH / 2)}`;
+    ${trayHalf(other(viewer), BY, boardH / 2, "upper")}
+    ${trayHalf(viewer, BY + boardH / 2, boardH / 2, "lower")}`;
 }
 
 /**
@@ -739,12 +741,16 @@ function capturedSoFar(player) {
     .map((pc) => pc.size);
 }
 
-function trayHalf(player, top, height) {
+const TRAY_GAP = 16;  // space between the two trays, where the fulcrum line comes through
+
+function trayHalf(player, top, height, half) {
   // The tray box, and a centred grid of equal slots inside it with the same
   // padding on every side. Captured pieces fill the grid first; scoring pegs
   // start on a fresh row so the two never share one.
   const cols = 3, pad = 8;
-  const boxX = BX + displayCols() * CELL + 6, boxY = top + 2, boxW = TRAY - 8, boxH = height - 4;
+  const boxX = BX + displayCols() * CELL + 6, boxW = TRAY - 8;
+  const boxY = half === "upper" ? top + 2 : top + TRAY_GAP / 2;
+  const boxH = height - 2 - TRAY_GAP / 2;
   const slot = (boxW - 2 * pad) / cols;
   const pieces = [...state.captured[player], ...capturedSoFar(player)];  // incl. the move being built
   const pegs = state.pegs_lost[player];
@@ -1005,6 +1011,11 @@ $("board").addEventListener("click", (ev) => {
 });
 $("help-button").addEventListener("click", () => $("help").showModal());
 $("settings-button").addEventListener("click", () => $("settings").showModal());
+$("quick-new-game").addEventListener("click", () => {
+  // Starting over can't be undone, so check first if a game is under way.
+  const underway = live && live.plies > 0 && !live.game_over;
+  if (!underway || confirm("Abandon this game and start a new one?")) newGame();
+});
 for (const dialog of document.querySelectorAll("dialog.modal")) {
   dialog.querySelector(".modal-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });  // click outside
