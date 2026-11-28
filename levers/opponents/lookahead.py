@@ -25,14 +25,14 @@ always outweighs a better balance.
 
 from __future__ import annotations
 
-from leverage.balance import resolve_tilt, torque
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.game import Game, has_invaded
-from leverage.moves import LegalMove, Move, apply_path
-from leverage.opponents.base import Opponent
-from leverage.opponents.scoring import WIN, pick_best, score_for
-from leverage.pieces import Player
+from levers.balance import resolve_tilt, torque
+from levers.board import Board
+from levers.config import GameConfig
+from levers.game import Game, has_invaded
+from levers.moves import LegalMove, Move, apply_path
+from levers.opponents.base import Opponent
+from levers.opponents.scoring import WIN, pick_best, score_for
+from levers.pieces import Player
 
 
 class LookaheadOpponent(Opponent):

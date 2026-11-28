@@ -2,11 +2,11 @@
 
 import pytest
 
-from leverage.board import Board
-from leverage.errors import IllegalMoveError
-from leverage.game import Game
-from leverage.geometry import Square, is_playable, parse_square_name
-from leverage.moves import LegalMove, Move, apply_path, legal_moves, validate_move
+from levers.board import Board
+from levers.errors import IllegalMoveError
+from levers.game import Game
+from levers.geometry import Square, is_playable, parse_square_name
+from levers.moves import LegalMove, Move, apply_path, legal_moves, validate_move
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, board_with, path
 
 

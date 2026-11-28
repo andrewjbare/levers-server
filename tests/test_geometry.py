@@ -1,6 +1,6 @@
 """Board geometry, safety zones and the starting layout."""
 
-from leverage.geometry import (
+from levers.geometry import (
     COLS,
     DIRECTIONS,
     PEG_COLUMN,
@@ -13,7 +13,7 @@ from leverage.geometry import (
     mirror,
     starting_layout,
 )
-from leverage.pieces import PieceSize, Player
+from levers.pieces import PieceSize, Player
 
 
 def test_board_dimensions_and_lever_arm() -> None:

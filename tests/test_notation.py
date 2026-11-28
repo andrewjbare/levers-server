@@ -2,8 +2,8 @@
 
 import pytest
 
-from leverage.geometry import Square, parse_square_name, square_name
-from leverage.notation import move_notation
+from levers.geometry import Square, parse_square_name, square_name
+from levers.notation import move_notation
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with, path
 
 

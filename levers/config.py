@@ -19,8 +19,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, fields
 
-from leverage.geometry import PEG_COLUMN, lever_arm
-from leverage.pieces import PieceSize, Player
+from levers.geometry import PEG_COLUMN, lever_arm
+from levers.pieces import PieceSize, Player
 
 DEFAULT_TOLERANCE = 7.0
 

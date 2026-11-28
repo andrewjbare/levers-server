@@ -1,7 +1,7 @@
 """The list of available computer opponents.
 
 To add an opponent: write a new module in this package with an
-:class:`~leverage.opponents.base.Opponent` subclass, then add the class to
+:class:`~levers.opponents.base.Opponent` subclass, then add the class to
 ``OPPONENT_CLASSES`` below. The web UI and the match runner pick it up from
 here automatically.
 """
@@ -11,13 +11,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from leverage.opponents.advancer import AdvancerOpponent
-from leverage.opponents.base import Opponent
-from leverage.opponents.deep_search import DeepSearchOpponent
-from leverage.opponents.invader import InvaderOpponent
-from leverage.opponents.lookahead import LookaheadOpponent
-from leverage.opponents.max_torque import MaxTorqueOpponent
-from leverage.opponents.random_mover import RandomOpponent
+from levers.opponents.advancer import AdvancerOpponent
+from levers.opponents.base import Opponent
+from levers.opponents.deep_search import DeepSearchOpponent
+from levers.opponents.invader import InvaderOpponent
+from levers.opponents.lookahead import LookaheadOpponent
+from levers.opponents.max_torque import MaxTorqueOpponent
+from levers.opponents.random_mover import RandomOpponent
 
 OPPONENT_CLASSES: tuple[type[Opponent], ...] = (
     InvaderOpponent,

@@ -1,1 +1,1 @@
-"""Minimal local web UI for playing Leverage in a browser."""
+"""Minimal local web UI for playing Levers in a browser."""

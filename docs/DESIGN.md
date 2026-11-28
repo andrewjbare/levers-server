@@ -1,8 +1,8 @@
-# Leverage engine — design contract
+# Levers engine — design contract
 
 This document is the single source of truth shared by the game representation
-(`leverage/` package) and the web UI (`web/`). Rules come from the 1983 Milton
-Bradley rulebook (`leverage.pdf`); interpretations of ambiguous points are
+(`levers/` package) and the web UI (`web/`). Rules come from the 1983 Milton
+Bradley rulebook (`levers.pdf`); interpretations of ambiguous points are
 marked **[assumption]**.
 
 ## Board geometry
@@ -116,20 +116,20 @@ Checked after tilt resolution, in this order:
 Like chess, with BLUE as White. Seen from BLUE's end, files `a`–`i` run left
 to right (file = row, `a` = row 0) and ranks `1`–`12` run away from BLUE
 (rank = column). Peg columns have no names. `a1` is BLUE's near-left corner,
-`i12` ORANGE's. (`leverage/geometry.py`: `square_name`, `parse_square_name`.)
+`i12` ORANGE's. (`levers/geometry.py`: `square_name`, `parse_square_name`.)
 
 A move lists the squares its piece visits: `c3 d4`, or for a jump chain
 `c11 a9 xa7 c5 a3 a1`, where `x` marks the landing square of a hop that
 captured. Then `B` / `O` once per scoring peg Blue / Orange removed (that side
 tipped down), plus once more if that side stayed down with no pegs left, and
 `#` attached to the last token if the game ended. A pass is
-`--`. (`leverage/notation.py`.) The UI numbers them like a chess score sheet:
+`--`. (`levers/notation.py`.) The UI numbers them like a chess score sheet:
 `1. <blue> <orange>`.
 
-## Python API (`leverage` package)
+## Python API (`levers` package)
 
 ```python
-from leverage import Game, GameConfig, Move, Square, IllegalMoveError
+from levers import Game, GameConfig, Move, Square, IllegalMoveError
 
 game = Game()  # or Game(GameConfig(tolerance=5.0))
 moves: list[Move] = game.legal_moves()
@@ -183,7 +183,7 @@ move = Move.from_dict({"path": [[4, 3], [4, 4]]})
 }
 ```
 
-## Computer opponents (`leverage/opponents/`)
+## Computer opponents (`levers/opponents/`)
 
 Each algorithm is one module with one `Opponent` subclass (`base.py`):
 class attributes `key`, `name`, `description`, and
@@ -202,8 +202,8 @@ classes; `create_opponent(key, seed)` builds one.
 
 Only `lookahead` and `deep_search` look beyond their own move. Ties are broken at random.
 
-`leverage/match.py` plays two opponents headlessly; a game reaching the turn
-limit (default 400) is decided on pegs. `python -m leverage.tournament`
+`levers/match.py` plays two opponents headlessly; a game reaching the turn
+limit (default 400) is decided on pegs. `python -m levers.tournament`
 runs a round robin, swapping colours every game.
 
 ## Web layer (`web/`)

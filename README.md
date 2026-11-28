@@ -1,6 +1,6 @@
-# Leverage
+# Levers
 
-A Python engine and browser UI for *Leverage* (Milton Bradley, 1983), a
+A Python engine and browser UI for *Levers* (Milton Bradley, 1983), a
 two-player strategy game played on a seesaw board.
 
 ## Run
@@ -18,14 +18,14 @@ delay and a pause switch for watching.
 Pit computer opponents against each other from the command line:
 
 ```bash
-.venv/bin/python -m leverage.tournament                    # round robin, all opponents
-.venv/bin/python -m leverage.tournament max_torque random --games 50
+.venv/bin/python -m levers.tournament                    # round robin, all opponents
+.venv/bin/python -m levers.tournament max_torque random --games 50
 ```
 
 ## Check
 
 ```bash
-.venv/bin/pytest && .venv/bin/mypy --strict leverage tests web && .venv/bin/ruff check .
+.venv/bin/pytest && .venv/bin/mypy --strict levers tests web && .venv/bin/ruff check .
 ```
 
 ## Layout
@@ -33,16 +33,16 @@ Pit computer opponents against each other from the command line:
 | Path | Responsibility |
 |------|----------------|
 | `docs/DESIGN.md` | Rules as implemented, interpretations, API and JSON contract |
-| `leverage/pieces.py` | Players, piece sizes, who can capture whom |
-| `leverage/geometry.py` | Squares, board shape, safety zones, starting layout |
-| `leverage/config.py` | Weights and imbalance tolerance |
-| `leverage/board.py` | Piece positions and scoring-peg counts |
-| `leverage/moves.py` | Move validation, captures, legal-move generation |
-| `leverage/balance.py` | Torque, tilt, peg-removal penalties |
-| `leverage/game.py` | Turn flow, win conditions, JSON snapshot |
-| `leverage/opponents/` | Computer opponents, one algorithm per file, plus `registry.py` |
-| `leverage/timeline.py` | Every position of a game, for undo and replay |
-| `leverage/match.py`, `leverage/tournament.py` | Headless games and round-robin CLI |
+| `levers/pieces.py` | Players, piece sizes, who can capture whom |
+| `levers/geometry.py` | Squares, board shape, safety zones, starting layout |
+| `levers/config.py` | Weights and imbalance tolerance |
+| `levers/board.py` | Piece positions and scoring-peg counts |
+| `levers/moves.py` | Move validation, captures, legal-move generation |
+| `levers/balance.py` | Torque, tilt, peg-removal penalties |
+| `levers/game.py` | Turn flow, win conditions, JSON snapshot |
+| `levers/opponents/` | Computer opponents, one algorithm per file, plus `registry.py` |
+| `levers/timeline.py` | Every position of a game, for undo and replay |
+| `levers/match.py`, `levers/tournament.py` | Headless games and round-robin CLI |
 | `web/server.py` | Standard-library HTTP server and JSON API |
 | `web/static/index.html` | SVG board and click-to-move UI |
 | `tests/` | pytest suite |

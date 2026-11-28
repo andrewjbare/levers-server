@@ -4,11 +4,11 @@ from collections import Counter
 
 import pytest
 
-from leverage.balance import Tilt, tilt, torque
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.geometry import Square
-from leverage.pieces import Piece, PieceSize, Player
+from levers.balance import Tilt, tilt, torque
+from levers.board import Board
+from levers.config import GameConfig
+from levers.geometry import Square
+from levers.pieces import Piece, PieceSize, Player
 
 
 def test_initial_position_counts() -> None:

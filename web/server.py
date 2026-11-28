@@ -1,4 +1,4 @@
-"""Standard-library HTTP server for a single in-memory game of Leverage.
+"""Standard-library HTTP server for a single in-memory game of Levers.
 
 Run from the repository root::
 
@@ -17,7 +17,7 @@ Endpoints (see ``docs/DESIGN.md``):
 - ``POST /api/new``    -> fresh game; optional ``{"tolerance", "blue", "orange"}``
 
 Each colour is controlled by a human or a computer opponent (see
-``leverage.opponents``). Snapshots add two keys to ``Game.to_dict()``:
+``levers.opponents``). Snapshots add two keys to ``Game.to_dict()``:
 ``controllers`` (``{"blue": "human" | opponent key, "orange": ...}``) and
 ``opponents`` (the list of available computer opponents), plus ``plies`` (moves
 played so far) and ``history_lengths`` (half-moves recorded at each ply).
@@ -35,9 +35,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from leverage import Game, GameConfig, IllegalMoveError, Move, Player, Square
-from leverage.opponents import OPPONENTS, Opponent, create_opponent, describe_opponents
-from leverage.timeline import Timeline
+from levers import Game, GameConfig, IllegalMoveError, Move, Player, Square
+from levers.opponents import OPPONENTS, Opponent, create_opponent, describe_opponents
+from levers.timeline import Timeline
 
 INDEX_HTML = Path(__file__).parent / "static" / "index.html"
 HUMAN = "human"
@@ -333,11 +333,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main(argv: list[str] | None = None) -> None:
     """Parse arguments and serve forever on 127.0.0.1."""
-    parser = argparse.ArgumentParser(description="Play Leverage in your browser.")
+    parser = argparse.ArgumentParser(description="Play Levers in your browser.")
     parser.add_argument("--port", type=int, default=8000, help="port (default 8000)")
     args = parser.parse_args(argv)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Leverage running at http://127.0.0.1:{args.port}/")
+    print(f"Levers running at http://127.0.0.1:{args.port}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

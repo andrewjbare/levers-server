@@ -4,18 +4,18 @@ import random
 
 import pytest
 
-from leverage.game import Game
-from leverage.geometry import SAFETY_ZONES, Square
-from leverage.match import play_match
-from leverage.opponents import OPPONENTS, create_opponent, describe_opponents
-from leverage.opponents.advancer import AdvancerOpponent
-from leverage.opponents.deep_search import DeepSearchOpponent, SearchPosition
-from leverage.opponents.invader import InvaderOpponent
-from leverage.opponents.lookahead import LookaheadOpponent
-from leverage.opponents.max_torque import MaxTorqueOpponent
-from leverage.opponents.random_mover import RandomOpponent
-from leverage.opponents.scoring import score_for, torque_change
-from leverage.pieces import Player
+from levers.game import Game
+from levers.geometry import SAFETY_ZONES, Square
+from levers.match import play_match
+from levers.opponents import OPPONENTS, create_opponent, describe_opponents
+from levers.opponents.advancer import AdvancerOpponent
+from levers.opponents.deep_search import DeepSearchOpponent, SearchPosition
+from levers.opponents.invader import InvaderOpponent
+from levers.opponents.lookahead import LookaheadOpponent
+from levers.opponents.max_torque import MaxTorqueOpponent
+from levers.opponents.random_mover import RandomOpponent
+from levers.opponents.scoring import score_for, torque_change
+from levers.pieces import Player
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with
 
 

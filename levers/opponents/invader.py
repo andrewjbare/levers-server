@@ -34,12 +34,12 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final
 
-from leverage.game import Game
-from leverage.geometry import COLS, ROWS, SAFETY_ZONES, Square, is_playable
-from leverage.moves import LegalMove
-from leverage.opponents.deep_search import DeepSearchOpponent, Features, SearchPosition
-from leverage.opponents.scoring import score_for
-from leverage.pieces import Player
+from levers.game import Game
+from levers.geometry import COLS, ROWS, SAFETY_ZONES, Square, is_playable
+from levers.moves import LegalMove
+from levers.opponents.deep_search import DeepSearchOpponent, Features, SearchPosition
+from levers.opponents.scoring import score_for
+from levers.pieces import Player
 
 INVASION_WEIGHT = 1.0
 """Score per point of invasion progress, for the player ahead on pegs."""

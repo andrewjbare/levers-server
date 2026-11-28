@@ -9,8 +9,8 @@ changing anything.
 
 from __future__ import annotations
 
-from leverage.game import Game, MoveResult
-from leverage.moves import Move
+from levers.game import Game, MoveResult
+from levers.moves import Move
 
 
 class Timeline:
@@ -33,7 +33,7 @@ class Timeline:
     def play(self, move: Move) -> MoveResult:
         """Play ``move`` on a copy of the latest position and keep the result.
 
-        Raises :class:`~leverage.errors.IllegalMoveError` (and stores nothing)
+        Raises :class:`~levers.errors.IllegalMoveError` (and stores nothing)
         if the move is illegal.
         """
         game = self.current.copy()

@@ -2,10 +2,10 @@
 
 import pytest
 
-from leverage.errors import IllegalMoveError
-from leverage.game import Game
-from leverage.geometry import Square
-from leverage.timeline import Timeline
+from levers.errors import IllegalMoveError
+from levers.game import Game
+from levers.geometry import Square
+from levers.timeline import Timeline
 from tests.helpers import path
 
 

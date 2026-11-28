@@ -2,10 +2,10 @@
 
 Rules implemented here (in the order :meth:`Game.apply_move` applies them):
 
-1. The current player moves one of their own pieces (see :mod:`leverage.moves`);
+1. The current player moves one of their own pieces (see :mod:`levers.moves`);
    captures happen mid-chain.
 2. The board settles: pegs are removed from the low side until it is level
-   (see :mod:`leverage.balance`).
+   (see :mod:`levers.balance`).
 3. **Tipped out:** if the board still tilts toward a player with no pegs left,
    that player loses.
 4. **Invasion:** if every remaining piece of the player who just moved stands in
@@ -23,12 +23,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from leverage.balance import TiltResolution, classify_tilt, resolve_tilt
-from leverage.balance import torque as board_torque
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.errors import IllegalMoveError
-from leverage.geometry import (
+from levers.balance import TiltResolution, classify_tilt, resolve_tilt
+from levers.balance import torque as board_torque
+from levers.board import Board
+from levers.config import GameConfig
+from levers.errors import IllegalMoveError
+from levers.geometry import (
     COLS,
     FULCRUM_COL,
     PEG_COLUMN,
@@ -37,7 +37,7 @@ from leverage.geometry import (
     Square,
     sorted_squares,
 )
-from leverage.moves import (
+from levers.moves import (
     Capture,
     LegalMove,
     Move,
@@ -46,8 +46,8 @@ from leverage.moves import (
     continuations,
     legal_moves,
 )
-from leverage.notation import PASS, move_notation
-from leverage.pieces import PieceSize, Player
+from levers.notation import PASS, move_notation
+from levers.pieces import PieceSize, Player
 
 DRAW = "draw"
 """Value of the JSON ``winner`` field when the game is drawn."""
@@ -58,7 +58,7 @@ class HistoryEntry(NamedTuple):
 
     player: Player
     notation: str
-    """The move in notation (see :mod:`leverage.notation`), or ``"--"`` for a pass."""
+    """The move in notation (see :mod:`levers.notation`), or ``"--"`` for a pass."""
     torque_before_pegs: float | None
     """Torque right after the move, before any scoring pegs came off (None for a pass).
 
@@ -95,7 +95,7 @@ def has_invaded(board: Board, player: Player) -> bool:
 
 
 class Game:
-    """A game of Leverage in progress.
+    """A game of Levers in progress.
 
     ``board`` and ``current_player`` may be given to start from a custom
     position (useful for tests and puzzles); by default the standard opening

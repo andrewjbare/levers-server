@@ -37,15 +37,15 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from leverage.balance import settle
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.game import Game, has_invaded
-from leverage.geometry import SAFETY_ZONES
-from leverage.moves import LegalMove, Move, apply_path, legal_moves
-from leverage.opponents.base import Opponent
-from leverage.opponents.scoring import WIN, downhill_sign, score_for, torque_change
-from leverage.pieces import Player
+from levers.balance import settle
+from levers.board import Board
+from levers.config import GameConfig
+from levers.game import Game, has_invaded
+from levers.geometry import SAFETY_ZONES
+from levers.moves import LegalMove, Move, apply_path, legal_moves
+from levers.opponents.base import Opponent
+from levers.opponents.scoring import WIN, downhill_sign, score_for, torque_change
+from levers.pieces import Player
 
 TIME_LIMIT = 1.0
 """Seconds of thinking per move."""

@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "leverage",
+      "name": "levers",
       "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": ["-m", "web.server", "--port", "8000"],
       "port": 8000

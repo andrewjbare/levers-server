@@ -7,9 +7,9 @@ beat it almost every time.
 
 from __future__ import annotations
 
-from leverage.game import Game
-from leverage.moves import Move
-from leverage.opponents.base import Opponent
+from levers.game import Game
+from levers.moves import Move
+from levers.opponents.base import Opponent
 
 
 class RandomOpponent(Opponent):

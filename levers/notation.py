@@ -1,7 +1,7 @@
 """Move notation, modelled on algebraic chess notation.
 
 A move is written as the squares its piece visits, separated by spaces (see
-:func:`leverage.geometry.square_name` for square names)::
+:func:`levers.geometry.square_name` for square names)::
 
     c3 d4                    a single step
     c11 a9 xa7 c5 a3 a1      a jump chain; "x" marks the landing square of a
@@ -21,9 +21,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from leverage.geometry import Square
-from leverage.moves import Move, jumped_square
-from leverage.pieces import Player
+from levers.geometry import Square
+from levers.moves import Move, jumped_square
+from levers.pieces import Player
 
 PASS = "--"
 CAPTURE = "x"

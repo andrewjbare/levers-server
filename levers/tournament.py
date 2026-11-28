@@ -2,9 +2,9 @@
 
 Examples (from the repository root)::
 
-    python -m leverage.tournament                       # every opponent vs every other
-    python -m leverage.tournament max_torque random     # just these two
-    python -m leverage.tournament max_torque advancer --games 50 --tolerance 10
+    python -m levers.tournament                       # every opponent vs every other
+    python -m levers.tournament max_torque random     # just these two
+    python -m levers.tournament max_torque advancer --games 50 --tolerance 10
 
 Each pair plays ``--games`` games, swapping colours every game so neither
 opponent always moves first.
@@ -18,10 +18,10 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from leverage.config import DEFAULT_TOLERANCE, GameConfig
-from leverage.match import DEFAULT_TURN_LIMIT, play_match
-from leverage.opponents import OPPONENTS, create_opponent
-from leverage.pieces import Player
+from levers.config import DEFAULT_TOLERANCE, GameConfig
+from levers.match import DEFAULT_TURN_LIMIT, play_match
+from levers.opponents import OPPONENTS, create_opponent
+from levers.pieces import Player
 
 DRAW = "draw"
 

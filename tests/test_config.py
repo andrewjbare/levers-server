@@ -4,8 +4,8 @@ import math
 
 import pytest
 
-from leverage.config import GameConfig
-from leverage.pieces import PieceSize
+from levers.config import GameConfig
+from levers.pieces import PieceSize
 
 
 def test_defaults() -> None:

@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from leverage.config import GameConfig
-from leverage.game import Game
-from leverage.opponents.base import Opponent
-from leverage.pieces import Player
+from levers.config import GameConfig
+from levers.game import Game
+from levers.opponents.base import Opponent
+from levers.pieces import Player
 
 DEFAULT_TURN_LIMIT = 400
 

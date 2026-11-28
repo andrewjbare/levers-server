@@ -12,8 +12,8 @@ import random
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
-from leverage.game import Game
-from leverage.moves import Move
+from levers.game import Game
+from levers.moves import Move
 
 
 class Opponent(ABC):

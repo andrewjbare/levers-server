@@ -26,7 +26,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Final, NamedTuple
 
-from leverage.pieces import PieceSize, Player
+from levers.pieces import PieceSize, Player
 
 
 class Square(NamedTuple):

@@ -18,10 +18,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.geometry import PEG_COLUMN, lever_arm
-from leverage.pieces import Player
+from levers.board import Board
+from levers.config import GameConfig
+from levers.geometry import PEG_COLUMN, lever_arm
+from levers.pieces import Player
 
 
 class Tilt(StrEnum):

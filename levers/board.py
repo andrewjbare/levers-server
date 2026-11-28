@@ -3,15 +3,15 @@
 The board is a plain container with cheap :meth:`Board.copy`, so the rules
 modules (and a future AI) can try moves on scratch copies. It enforces only
 basic consistency (no two pieces on one square, no pieces in peg columns);
-the movement rules live in :mod:`leverage.moves`.
+the movement rules live in :mod:`levers.moves`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 
-from leverage.geometry import PEGS_PER_PLAYER, Square, is_playable, starting_layout
-from leverage.pieces import Piece, Player
+from levers.geometry import PEGS_PER_PLAYER, Square, is_playable, starting_layout
+from levers.pieces import Piece, Player
 
 
 class Board:

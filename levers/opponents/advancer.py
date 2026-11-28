@@ -14,10 +14,10 @@ simply marches forward.
 
 from __future__ import annotations
 
-from leverage.game import Game
-from leverage.moves import LegalMove, Move
-from leverage.opponents.base import Opponent
-from leverage.opponents.scoring import best_moves, forward_distance
+from levers.game import Game
+from levers.moves import LegalMove, Move
+from levers.opponents.base import Opponent
+from levers.opponents.scoring import best_moves, forward_distance
 
 
 class AdvancerOpponent(Opponent):

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from leverage import Game, GameConfig, IllegalMoveError, Move, Player, Square
+from levers import Game, GameConfig, IllegalMoveError, Move, Player, Square
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, game_with, path
 
 SNAPSHOT_KEYS = {

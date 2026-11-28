@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Leverage</title>
+<title>Levers</title>
 <style>
   /* Dark theme only. Square corners everywhere; a serif face throughout. */
   :root {
@@ -160,7 +160,7 @@
 </head>
 <body>
 <header>
-  <h1>Leverage</h1>
+  <h1>Levers</h1>
   <div id="status"></div>
   <svg id="mini-balance" viewBox="0 0 220 22" aria-label="Balance"></svg>
   <div id="error" class="error" role="alert"></div>
@@ -376,7 +376,7 @@ const px = (r, c) => BX + toScreen(r, c).x * CELL + CELL / 2;
 const py = (r, c) => BY + toScreen(r, c).y * CELL + CELL / 2;
 
 /**
- * Chess-style square name, matching the engine (leverage/geometry.py): the
+ * Chess-style square name, matching the engine (levers/geometry.py): the
  * file letter is the row, the rank is the column. Blue plays White, so a1 is
  * Blue's near-left corner. Peg columns (0 and 13) have no names.
  */
@@ -1100,7 +1100,7 @@ const setDrawer = (open) => {
 };
 const setSideCollapsed = (collapsed) => {
   document.querySelector(".layout").classList.toggle("side-collapsed", collapsed);
-  localStorage.setItem("leverage.sideCollapsed", collapsed ? "1" : "0");
+  localStorage.setItem("levers.sideCollapsed", collapsed ? "1" : "0");
   render();  // the board has a new width
 };
 $("panel-button").addEventListener("click", () => {
@@ -1109,7 +1109,7 @@ $("panel-button").addEventListener("click", () => {
 });
 document.querySelector(".layout").classList.toggle(
   "side-collapsed",
-  localStorage.getItem("leverage.sideCollapsed") === "1",
+  localStorage.getItem("levers.sideCollapsed") === "1",
 );
 document.querySelector(".drawer-close").addEventListener("click", () => setDrawer(false));
 $("drawer-backdrop").addEventListener("click", () => setDrawer(false));

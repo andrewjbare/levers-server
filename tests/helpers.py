@@ -1,11 +1,11 @@
 """Small builders that make custom test positions easy to read."""
 
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.game import Game
-from leverage.geometry import Square
-from leverage.moves import Move
-from leverage.pieces import Piece, PieceSize, Player
+from levers.board import Board
+from levers.config import GameConfig
+from levers.game import Game
+from levers.geometry import Square
+from levers.moves import Move
+from levers.pieces import Piece, PieceSize, Player
 
 BLUE = Player.BLUE
 ORANGE = Player.ORANGE

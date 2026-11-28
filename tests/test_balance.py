@@ -1,7 +1,7 @@
 """Torque, tilt and peg removal."""
 
-from leverage.balance import Tilt, classify_tilt, resolve_tilt, tilt, torque
-from leverage.config import GameConfig
+from levers.balance import Tilt, classify_tilt, resolve_tilt, tilt, torque
+from levers.config import GameConfig
 from tests.helpers import BLUE, LARGE, MEDIUM, ORANGE, SMALL, board_with
 
 DEFAULT = GameConfig()

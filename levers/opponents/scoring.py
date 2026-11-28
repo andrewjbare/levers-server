@@ -8,13 +8,13 @@ from __future__ import annotations
 import random
 from collections.abc import Callable, Sequence
 
-from leverage.balance import torque
-from leverage.board import Board
-from leverage.config import GameConfig
-from leverage.game import Game
-from leverage.geometry import lever_arm
-from leverage.moves import LegalMove, apply_path
-from leverage.pieces import Player
+from levers.balance import torque
+from levers.board import Board
+from levers.config import GameConfig
+from levers.game import Game
+from levers.geometry import lever_arm
+from levers.moves import LegalMove, apply_path
+from levers.pieces import Player
 
 WIN = 1_000_000.0
 """Score of a won game (a lost game scores minus this)."""

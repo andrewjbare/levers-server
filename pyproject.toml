@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "leverage"
+name = "levers"
 version = "0.1.0"
-description = "Game representation for Leverage, the 1983 two-player seesaw strategy board game."
+description = "Game representation for Levers, the 1983 two-player seesaw strategy board game."
 requires-python = ">=3.13"
 dependencies = []
 
@@ -13,7 +13,7 @@ dependencies = []
 dev = ["pytest", "mypy", "ruff"]
 
 [tool.setuptools]
-packages = ["leverage", "leverage.opponents"]
+packages = ["levers", "levers.opponents"]
 
 [tool.mypy]
 python_version = "3.13"

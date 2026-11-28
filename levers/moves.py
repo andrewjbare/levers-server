@@ -26,10 +26,10 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final
 
-from leverage.board import Board
-from leverage.errors import IllegalMoveError
-from leverage.geometry import DIRECTIONS, Square, in_any_safety_zone, is_playable, on_board
-from leverage.pieces import Piece, Player, can_capture, is_capturable
+from levers.board import Board
+from levers.errors import IllegalMoveError
+from levers.geometry import DIRECTIONS, Square, in_any_safety_zone, is_playable, on_board
+from levers.pieces import Piece, Player, can_capture, is_capturable
 
 JUMP_LENGTH: Final = 2
 """A jump lands two squares away: over the adjacent piece, onto the next square."""
