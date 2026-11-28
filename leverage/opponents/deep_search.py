@@ -12,10 +12,17 @@ chess programs to go deeper in the same time:
    move already found, the rest of that move's replies are skipped. Trying
    the most promising moves first (captures and big shifts of weight toward
    the opponent) makes this cut away most of the tree.
-3. **Iterative deepening.** It searches 2 moves deep, then 3, then 4 ...
-   until ``TIME_LIMIT`` runs out, and plays the best move from the deepest
-   search it finished. Each pass tries the previous pass's best move first.
-4. **Cheap leaves.** At the last level it does not play moves on a board. A
+3. **Iterative deepening, even depths only.** It searches 2 moves deep, then
+   4, then 6 ... until ``TIME_LIMIT`` runs out, and plays the best move from
+   the deepest search it finished. Each pass tries the previous pass's best
+   move first. Even depths mean every line ends after the *opponent's*
+   reply: a line that ended on our own move would never see the answer to
+   it, which made an earlier version play over-optimistically. (A 1-move
+   search runs first only as a fallback in case depth 2 cannot finish.)
+4. **Look past volatile endings.** If a line would end on a move that
+   captures or makes a side lose a peg, the search goes one move further so
+   the reply to it is seen (at most ``MAX_EXTENSIONS`` times per line).
+5. **Cheap leaves.** At the last level it does not play moves on a board. A
    move changes the torque by the mover's weight times how far it travels,
    minus what it captures, so the new torque and how the board settles are
    worked out directly. That is what makes the extra depth affordable.
@@ -43,8 +50,11 @@ from leverage.pieces import Player
 TIME_LIMIT = 1.0
 """Seconds of thinking per move."""
 
-MAX_DEPTH = 8
-"""Never search deeper than this many moves, even with time to spare."""
+DEPTHS = (1, 2, 4, 6, 8)
+"""Search depths in moves, tried in order while time lasts. 1 is only a fallback."""
+
+MAX_EXTENSIONS = 1
+"""How many extra moves one line may get for ending on a capture or peg loss."""
 
 
 class _OutOfTimeError(Exception):
@@ -68,7 +78,7 @@ class DeepSearchOpponent(Opponent):
 
     key = "deep_search"
     name = "Deep Search"
-    description = "Searches several moves ahead (alpha-beta, about a second per move)."
+    description = "Searches 2-4+ moves ahead (alpha-beta, about a second per move)."
 
     time_limit: float = TIME_LIMIT
     depth_reached: int = 0
@@ -89,7 +99,7 @@ class DeepSearchOpponent(Opponent):
         best = candidates[0]
 
         self.depth_reached = 0
-        for depth in range(1, MAX_DEPTH + 1):
+        for depth in DEPTHS:
             try:
                 best, score = self._search_root(root, candidates, depth)
             except _OutOfTimeError:
@@ -110,13 +120,17 @@ class DeepSearchOpponent(Opponent):
         best, best_score = candidates[0], -float("inf")
         alpha = -float("inf")
         for legal in candidates:
-            score = self._score_move(root, legal, depth, alpha, float("inf"), ply=1)
+            score = self._score_move(
+                root, legal, depth, alpha, float("inf"), ply=1, extensions=MAX_EXTENSIONS
+            )
             if score > best_score:
                 best, best_score = legal, score
                 alpha = max(alpha, score)
         return best, best_score
 
-    def _negamax(self, node: _Position, depth: int, alpha: float, beta: float, ply: int) -> float:
+    def _negamax(
+        self, node: _Position, depth: int, alpha: float, beta: float, ply: int, extensions: int
+    ) -> float:
         """Score of ``node`` for the player to move, searching ``depth`` more moves."""
         if time.monotonic() > self._deadline:
             raise _OutOfTimeError
@@ -125,7 +139,7 @@ class DeepSearchOpponent(Opponent):
             return score_for(node.to_move, node.pegs(), node.torque)
         best = -float("inf")
         for legal in self._order(node, moves):
-            score = self._score_move(node, legal, depth, alpha, beta, ply)
+            score = self._score_move(node, legal, depth, alpha, beta, ply, extensions)
             best = max(best, score)
             alpha = max(alpha, score)
             if alpha >= beta:
@@ -133,9 +147,20 @@ class DeepSearchOpponent(Opponent):
         return best
 
     def _score_move(
-        self, node: _Position, legal: LegalMove, depth: int, alpha: float, beta: float, ply: int
+        self,
+        node: _Position,
+        legal: LegalMove,
+        depth: int,
+        alpha: float,
+        beta: float,
+        ply: int,
+        extensions: int,
     ) -> float:
-        """Score of playing ``legal`` from ``node``, for the player making it."""
+        """Score of playing ``legal`` from ``node``, for the player making it.
+
+        ``depth`` counts this move; ``extensions`` is how many extra moves
+        this line may still get for ending on a volatile move.
+        """
         mover = node.to_move
         new_torque, resolution = settle(
             node.torque + torque_change(node.board, legal, self._config),
@@ -149,8 +174,13 @@ class DeepSearchOpponent(Opponent):
         for player in resolution.pegs_removed:
             pegs[player] -= 1
 
+        remaining = depth - 1
+        volatile = bool(legal.captures) or bool(resolution.pegs_removed)
+        if remaining == 0 and volatile and extensions > 0:
+            remaining, extensions = 1, extensions - 1  # let the opponent answer it
+
         might_invade = legal.move.destination in SAFETY_ZONES[mover.opponent]
-        if depth == 1 and not might_invade:
+        if remaining == 0 and not might_invade:
             return score_for(mover, pegs, new_torque)  # leaf: no board needed
 
         board = node.board.copy()
@@ -160,11 +190,11 @@ class DeepSearchOpponent(Opponent):
         if might_invade and has_invaded(board, mover):
             ahead = pegs[mover] - pegs[mover.opponent]
             return 0.0 if ahead == 0 else _win_or_loss(ahead > 0, ply)
-        if depth == 1:
+        if remaining == 0:
             return score_for(mover, pegs, new_torque)
 
         child = _Position(board, new_torque, mover.opponent)
-        return -self._negamax(child, depth - 1, -beta, -alpha, ply + 1)
+        return -self._negamax(child, remaining, -beta, -alpha, ply + 1, extensions)
 
     # Move ordering
 
