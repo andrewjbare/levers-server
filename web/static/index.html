@@ -94,14 +94,15 @@
                               font-weight: 500; letter-spacing: 0.05em; font-variant: small-caps; }
   .blue { color: var(--blue); font-weight: 600; }
   .orange { color: var(--orange); font-weight: 600; }
-  /* End of game: the board dims and the result appears over it. */
-  #end-screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  /* Messages over the board (end of game, "start a new game?"): the board dims
+     and the message appears on top of it. */
+  .board-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
                 justify-content: center; gap: 10px; text-align: center; padding: 20px;
                 background: rgba(10, 11, 13, 0.74); animation: fade-in 0.5s ease both; }
-  #end-screen .result { font-family: var(--display); font-size: 2.6rem; letter-spacing: 0.04em; }
-  #end-screen .reason { color: var(--muted); max-width: 26em; }
-  #end-screen .actions { display: flex; gap: 10px; margin-top: 6px; }
-  #end-screen.hidden { display: none; }  /* needed: the id rule above outranks .hidden */
+  .board-overlay .result { font-family: var(--display); font-size: 2.6rem; letter-spacing: 0.04em; }
+  .board-overlay .reason { color: var(--muted); max-width: 26em; }
+  .board-overlay .actions { display: flex; gap: 10px; margin-top: 6px; }
+  .board-overlay.hidden { display: none; }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
   .error { color: var(--error); min-height: 1.2em; }
   .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
@@ -231,7 +232,15 @@
     <!-- Short-lived effects (ripples, pieces about to vanish) sit in their own layer
          so redrawing the board never cuts them off. -->
     <svg id="fx" aria-hidden="true"></svg>
-    <div id="end-screen" class="hidden">
+    <div id="confirm-new" class="board-overlay hidden" role="alertdialog" aria-labelledby="confirm-new-title">
+      <div class="result" id="confirm-new-title">New game?</div>
+      <div class="reason">The game in progress will be abandoned. This can't be undone.</div>
+      <div class="actions">
+        <button id="confirm-new-yes">Start new game</button>
+        <button id="confirm-new-no">Keep playing</button>
+      </div>
+    </div>
+    <div id="end-screen" class="board-overlay hidden">
       <div class="result" id="end-result"></div>
       <div class="reason" id="end-reason"></div>
       <div class="actions">
@@ -1047,11 +1056,19 @@ const syncHeaderHeight = () =>
 new ResizeObserver(syncHeaderHeight).observe(document.querySelector("header"));
 syncHeaderHeight();
 $("settings-button").addEventListener("click", () => $("settings").showModal());
+// Starting over can't be undone, so if a game is under way ask first, over the board.
+const showConfirmNew = (show) => $("confirm-new").classList.toggle("hidden", !show);
 $("quick-new-game").addEventListener("click", () => {
-  // Starting over can't be undone, so check first if a game is under way.
   const underway = live && live.plies > 0 && !live.game_over;
-  if (!underway || confirm("Abandon this game and start a new one?")) newGame();
+  if (!underway) return newGame();
+  showConfirmNew(true);
+  $("confirm-new-no").focus();
 });
+$("confirm-new-yes").addEventListener("click", () => {
+  showConfirmNew(false);
+  newGame();
+});
+$("confirm-new-no").addEventListener("click", () => showConfirmNew(false));
 for (const dialog of document.querySelectorAll("dialog.modal")) {
   dialog.querySelector(".modal-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });  // click outside
@@ -1076,6 +1093,7 @@ $("review").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
+    if (!$("confirm-new").classList.contains("hidden")) return showConfirmNew(false);
     if ($("side").classList.contains("open")) return setDrawer(false);
     return cancelMove();
   }
